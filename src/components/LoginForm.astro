@@ -6,7 +6,7 @@ interface Props {
 
 const {
   title = "Bienvenido de nuevo",
-  subtitle = "Inicia sesión para continuar"
+  subtitle = "Inicia sesión para continuar",
 } = Astro.props;
 ---
 
@@ -19,7 +19,6 @@ const {
     <!-- Brand -->
     <div class="text-center mb-8">
       <div class="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-palette-1 border border-palette-3/60 mb-4">
-        <!-- text-base ya existe como tamaño de fuente; el hint (color:) fuerza el color -->
         <svg
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
@@ -74,7 +73,7 @@ const {
               placeholder="tu@gmail.com"
               required
               aria-describedby="email-error"
-              class="w-full h-11 pl-10 pr-3 rounded-lg bg-white border border-palette-3/30 text-palette-3 placeholder:text-palette-3/40 text-sm outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40"
+              class="w-full h-11 pl-10 pr-3 rounded-lg bg-white border border-palette-3/30 text-basetext placeholder:text-palette-3/40 text-sm outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40"
             />
           </div>
           <p
@@ -123,7 +122,7 @@ const {
               maxlength="20"
               required
               aria-describedby="password-error"
-              class="w-full h-11 pl-10 pr-11 rounded-lg bg-white border border-palette-3/30 text-palette-3 placeholder:text-palette-3/40 text-sm outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40"
+              class="w-full h-11 pl-10 pr-11 rounded-lg bg-white border border-palette-3/30 text-basetext placeholder:text-palette-3/40 text-sm outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40"
             />
             <button
               type="button"
@@ -198,30 +197,36 @@ const {
 </div>
 
 <script>
+  import { login, homeFor, fetchCurrentUser } from "../lib/auth.js";
+  import { showToast } from "../lib/toast.js";
+
   document.title = "Inicia sesión";
 
-  const form = document.getElementById("login-form") as HTMLFormElement | null;
-  const emailInput = document.getElementById("email") as HTMLInputElement;
-  const passwordInput = document.getElementById("password") as HTMLInputElement;
-  const emailError = document.getElementById("email-error")!;
-  const passwordError = document.getElementById("password-error")!;
-  const toggleBtn = document.getElementById("toggle-password")!;
-  const iconEye = document.getElementById("icon-eye")!;
-  const iconEyeOff = document.getElementById("icon-eye-off")!;
-  const counter = document.getElementById("password-counter")!;
+  const form           = document.getElementById("login-form") as HTMLFormElement | null;
+  const emailInput     = document.getElementById("email") as HTMLInputElement;
+  const passwordInput  = document.getElementById("password") as HTMLInputElement;
+  const emailError     = document.getElementById("email-error")!;
+  const passwordError  = document.getElementById("password-error")!;
+  const toggleBtn      = document.getElementById("toggle-password")!;
+  const iconEye        = document.getElementById("icon-eye")!;
+  const iconEyeOff     = document.getElementById("icon-eye-off")!;
+  const counter        = document.getElementById("password-counter")!;
 
-  const EMAIL_RE =
-    /^(?=.{6,30}@)[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)*@(?:gmail|googlemail)\.com$/i;
+  const EMAIL_RE     = /^(?=.{6,30}@)[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)*@(?:gmail|googlemail)\.com$/i;
   const MIN_PASSWORD = 8;
   const MAX_PASSWORD = 20;
 
+  fetchCurrentUser().then((user) => {
+    if (user) window.location.href = homeFor(user.role);
+  });
+
   // Clases de estado con la paleta registrada en @theme
   const VALID_BORDER = "border-palette-3/30";
-  const VALID_FOCUS = "focus:border-palette-1";
-  const VALID_RING = "focus:ring-palette-1/40";
+  const VALID_FOCUS  = "focus:border-palette-1";
+  const VALID_RING   = "focus:ring-palette-1/40";
   const ERROR_BORDER = "border-[#b84a5a]/70";
-  const ERROR_FOCUS = "focus:border-[#b84a5a]";
-  const ERROR_RING = "focus:ring-[#b84a5a]/25";
+  const ERROR_FOCUS  = "focus:border-[#b84a5a]";
+  const ERROR_RING   = "focus:ring-[#b84a5a]/25";
 
   function setFieldState(
     input: HTMLInputElement,
@@ -285,28 +290,30 @@ const {
     passwordInput.setSelectionRange(len, len);
   });
 
-  form?.addEventListener("submit", (e) => {
+  form?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    
     const okEmail = validateEmail();
     const okPass = validatePassword();
+
     if (!okEmail || !okPass) {
       (!okEmail ? emailInput : passwordInput).focus();
       return;
     }
-    const btn = form.querySelector(
-      'button[type="submit"]',
-    ) as HTMLButtonElement;
+
+    const btn = form.querySelector('button[type="submit"]') as HTMLButtonElement;
     const original = btn.textContent;
+
     btn.textContent = "Entrando...";
     btn.disabled = true;
 
-    // 👉 Aquí va tu llamada al backend:
-    // await fetch("/api/login", { method: "POST", body: JSON.stringify({...}) })
-
-    setTimeout(() => {
+    try {
+      const user = await login(emailInput.value.trim(), passwordInput.value);
+      window.location.href = homeFor(user.role);
+    } catch (error) {
+      showToast(error.message, "error");
       btn.textContent = original;
       btn.disabled = false;
-      console.log("Login OK", { email: emailInput.value.trim() });
-    }, 800);
+    }
   });
 </script>

@@ -1,0 +1,57 @@
+---
+interface Props {
+  allowedRoles: string[];
+}
+const { allowedRoles } = Astro.props;
+---
+
+<div id="auth-checker" data-roles={JSON.stringify(allowedRoles)}>
+  
+  <!-- 1. Estado de carga -->
+  <div id="loading" class="min-h-screen flex items-center justify-center text-palette-2">
+    Verificando sesión...
+  </div>
+
+  <!-- 2. Estado de acceso denegado (inicialmente oculto) -->
+  <div id="access-denied" class="hidden min-h-screen flex flex-col items-center justify-center p-4 text-center">
+    <h1 class="text-2xl font-bold text-[#b84a5a] mb-2">Acceso Denegado</h1>
+    <p class="text-palette-2 mb-6">No tienes los permisos necesarios para ver esta página.</p>
+    <a href="/login" class="px-4 py-2 bg-palette-1 text-white rounded-lg hover:opacity-90 transition">
+      Volver al Login
+    </a>
+  </div>
+
+  <!-- 3. Contenido real (inicialmente oculto) -->
+  <div id="protected-content" class="hidden">
+    <slot />
+  </div>
+</div>
+
+<script>
+  import { fetchCurrentUser, LOGIN_PATH } from "../lib/auth.js";
+  import { fillUserFields } from "../lib/user-fields.js";
+
+  async function guard() {
+    const checker = document.getElementById("auth-checker");
+    if (!checker) return;
+
+    const allowed = JSON.parse(checker.dataset.roles || "[]");
+    const loading = checker.querySelector("#loading");
+    const denied = checker.querySelector("#access-denied");
+    const content = checker.querySelector("#protected-content");
+
+    const user = await fetchCurrentUser();
+    loading?.classList.add("hidden");
+
+    if (!user) {
+      window.location.href = LOGIN_PATH;
+    } else if (allowed.includes(user.role)) {
+      fillUserFields(user);
+      content?.classList.remove("hidden");
+    } else {
+      denied?.classList.remove("hidden");
+    }
+  }
+  
+  guard();
+</script>

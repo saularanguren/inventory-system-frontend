@@ -4,5 +4,19 @@ import Login from "../components/LoginForm.astro";
 ---
 
 <Layout>
-	<Login />
+  <Login />
 </Layout>
+
+<script>
+  // Verificar si ya hay una sesión activa al cargar la página de login
+  const role  = localStorage.getItem("user_role");
+  const token = localStorage.getItem("auth_token");
+
+  if (role && token) {
+    if (role === "ADMIN") {
+      window.location.href = "/admin/dashboard";
+    } else if (role === "EMPLOYEE") {
+      window.location.href = "/employee/dashboard";
+    }
+  }
+</script>

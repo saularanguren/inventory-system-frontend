@@ -1,0 +1,17 @@
+---
+interface Props {
+  label: string;
+  field: "username" | "email" | "role";
+}
+
+const { label, field } = Astro.props;
+---
+
+<div class="rounded-xl border border-palette-3/20 bg-white p-5">
+  <dt class="text-xs font-medium uppercase tracking-wide text-palette-3/60">
+    {label}
+  </dt>
+  <dd data-user={field} class="mt-2 break-all text-lg font-semibold text-palette-3">
+    —
+  </dd>
+</div>
