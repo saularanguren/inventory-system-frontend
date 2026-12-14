@@ -1,7 +1,14 @@
+---
+const { class: className } = Astro.props;
+---
+
 <button
   type="button"
   data-logout
-  class="rounded-lg border border-palette-3 bg-gradient-to-r from-palette-1 to-palette-2 px-4 py-2 text-sm font-medium text-palette-4 shadow-lg shadow-palette-1/40 transition-all hover:from-palette-2 hover:to-palette-3 active:scale-[0.99]"
+  class:list={[
+    "text-white rounded-lg border-none border-palette-3 bg-gradient-to-r from-palette-1 to-palette-2 px-4 py-2 text-sm font-medium text-palette-4 shadow-lg shadow-palette-1/15 transition-all hover:from-palette-2 hover:to-palette-3 active:scale-[0.99]",
+    className,
+  ]}
 >
   Cerrar sesión
 </button>

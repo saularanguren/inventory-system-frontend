@@ -1,0 +1,37 @@
+---
+interface Props {
+  href: string;
+  label: string;
+  paths: string[]; // trazos del icono SVG
+}
+
+const { href, label, paths } = Astro.props;
+
+// Se marca activo si estás en esa ruta o en una "hija" (por ejemplo /products/new)
+const current = Astro.url.pathname.replace(/\/$/, "") || "/";
+const isActive = current === href || current.startsWith(`${href}/`);
+---
+
+<a
+  href={href}
+  aria-current={isActive ? "page" : undefined}
+  class:list={[
+    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-palette-1/40",
+    isActive
+      ? "bg-palette-1/20 text-palette-3"
+      : "text-palette-3/80 hover:bg-palette-3/10 hover:text-palette-3",
+  ]}
+>
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke-width="1.8"
+    stroke="currentColor"
+    class="h-5 w-5 shrink-0"
+    aria-hidden="true"
+  >
+    {paths.map((d) => <path stroke-linecap="round" stroke-linejoin="round" d={d} />)}
+  </svg>
+  {label}
+</a>

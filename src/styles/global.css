@@ -1,13 +1,38 @@
 @import "tailwindcss";
 
+/* 
+* Planificación de una nueva paleta de colores dentro de la plataforma
+*/
+
+/* turquoise ✅ */
 :root {
-  --palette-1: #008966;
-  --palette-2: #00804c;
-  --palette-3: #00804b;
-  --palette-4: #e8e2cf;
-  --basetext: #272727;
-  --base: #fcfcfc;
+  --palette-1: #00b4a9;
+  --palette-2: #007a72;
+  --palette-3: #0d6a64;
+  --palette-4: #c1dedc;
+  --basetext:  #212121;
+  --base:      #f8fbfb;
 }
+
+/* blue ✅ */
+/* :root {
+  --palette-1: #0056b3;
+  --palette-2: #003d82;
+  --palette-3: #002966;
+  --palette-4: #cce5ff;
+  --basetext:  #121212;
+  --base:      #f8fbfb;
+} */
+
+/* violet ✅ */
+/* :root {
+  --palette-1: #c19be2;
+  --palette-2: #9e76c0;
+  --palette-3: #603a7d;
+  --palette-4: #e3d7eb;
+  --basetext:  #212121;
+  --base:      #f8fbfb;
+} */
 
 @theme inline {
   --color-palette-1: var(--palette-1);

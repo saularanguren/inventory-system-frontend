@@ -1,0 +1,157 @@
+---
+const control =
+  "h-11 rounded-lg border border-palette-3/30 bg-white px-3 text-sm text-basetext outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40";
+const units = [
+  { value: "USD", label: "USD" },
+  { value: "EUR", label: "EUR" },
+  { value: "USDT", label: "USDT" },
+  { value: "BS", label: "Bs" },
+];
+---
+
+<section
+  class="rounded-2xl border border-palette-3/20 bg-white p-6 shadow-2xl shadow-palette-1/10 sm:p-8"
+>
+  <h2 class="text-lg font-semibold text-palette-3">Calculadora de conversión</h2>
+  <p class="mt-1 text-sm text-palette-2">
+    Convierte entre monedas y bolívares con las tasas guardadas.
+  </p>
+
+  <div class="mx-auto mt-6 max-w-4xl space-y-3">
+    <div>
+      <label for="calc-amount" class="text-sm font-medium text-palette-3">Monto</label>
+      <div class="mt-1.5 flex gap-2">
+        <input
+          id="calc-amount"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          placeholder="0,00"
+          aria-describedby="calc-amount-error"
+          class={`min-w-0 flex-1 ${control}`}
+        />
+        <select id="calc-from" aria-label="Moneda de origen" class={`w-28 ${control}`}>
+          {units.map((u) => <option value={u.value} selected={u.value === "USD"}>{u.label}</option>)}
+        </select>
+      </div>
+      <p id="calc-amount-error" role="alert" class="min-h-[1rem] text-xs text-[#b84a5a]"></p>
+    </div>
+
+    <div class="flex justify-center">
+      <button
+        type="button"
+        id="calc-swap"
+        aria-label="Intercambiar monedas"
+        class="rounded-full border border-palette-3/30 p-2 text-palette-3 transition-colors hover:bg-palette-3/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-palette-1/40"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke-width="1.8"
+          stroke="currentColor"
+          class="h-5 w-5"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"
+          />
+        </svg>
+      </button>
+    </div>
+
+    <div>
+      <label for="calc-result" class="text-sm font-medium text-palette-3">Equivale a</label>
+      <div class="mt-1.5 flex gap-2">
+        <output
+          id="calc-result"
+          aria-live="polite"
+          class="flex h-11 min-w-0 flex-1 items-center overflow-x-auto whitespace-nowrap rounded-lg border border-palette-3/20 bg-palette-1/10 px-3 text-sm font-semibold text-palette-3"
+        >
+          —
+        </output>
+        <select id="calc-to" aria-label="Moneda de destino" class={`w-28 ${control}`}>
+          {units.map((u) => <option value={u.value} selected={u.value === "BS"}>{u.label}</option>)}
+        </select>
+      </div>
+      <p id="calc-rate" class="mt-1.5 text-xs text-palette-3/60"></p>
+    </div>
+
+    <p class="pt-2 text-xs text-palette-3/60">
+      Los decimales pueden ir con coma o punto, sin separador de miles. Es una
+      referencia: los precios en bolívares del inventario los calcula el servidor.
+    </p>
+  </div>
+</section>
+
+<script>
+  import { onRates } from "../lib/rates.js";
+  import { formatDecimals, parseAmount } from "../lib/format.js";
+
+  const amountInput = document.getElementById("calc-amount");
+  const amountError = document.getElementById("calc-amount-error");
+  const fromSelect = document.getElementById("calc-from");
+  const toSelect = document.getElementById("calc-to");
+  const swapBtn = document.getElementById("calc-swap");
+  const resultEl = document.getElementById("calc-result");
+  const rateLine = document.getElementById("calc-rate");
+
+  const LABELS = { USD: "USD", EUR: "EUR", USDT: "USDT", BS: "Bs" };
+  let rates = null;
+
+  // Cuántos bolívares vale 1 unidad (null si falta la tasa)
+  function bsPerUnit(unit) {
+    if (unit === "BS") return 1;
+    return rates?.[unit]?.rate ?? null;
+  }
+
+  // Siempre pasamos por bolívares: monto x tasa(origen) / tasa(destino)
+  function convert(amount, from, to) {
+    const a = bsPerUnit(from);
+    const b = bsPerUnit(to);
+    if (a === null || b === null) return null;
+    return (amount * a) / b;
+  }
+
+  function update() {
+    const from = fromSelect.value;
+    const to = toSelect.value;
+    amountError.textContent = "";
+    rateLine.textContent = "";
+    resultEl.textContent = "—";
+
+    if (!rates) return; // las tasas aún no han llegado
+
+    const missing = [from, to].find((u) => bsPerUnit(u) === null);
+    if (missing) {
+      rateLine.textContent = `No hay una tasa guardada para ${LABELS[missing]}.`;
+      return;
+    }
+
+    // La tasa efectiva se muestra aunque todavía no haya monto
+    const one = convert(1, from, to);
+    rateLine.textContent = `1 ${LABELS[from]} = ${formatDecimals(one, 2, 2)} ${LABELS[to]}`;
+
+    if (amountInput.value.trim() === "") return;
+    const amount = parseAmount(amountInput.value);
+    if (Number.isNaN(amount)) {
+      amountError.textContent = "Ingresa un monto válido (por ejemplo, 1250,50)";
+      return;
+    }
+    resultEl.textContent = `${formatDecimals(convert(amount, from, to))} ${LABELS[to]}`;
+  }
+
+  amountInput.addEventListener("input", update);
+  fromSelect.addEventListener("change", update);
+  toSelect.addEventListener("change", update);
+  swapBtn.addEventListener("click", () => {
+    [fromSelect.value, toSelect.value] = [toSelect.value, fromSelect.value];
+    update();
+  });
+
+  onRates((r) => {
+    rates = r;
+    update();
+  });
+</script>

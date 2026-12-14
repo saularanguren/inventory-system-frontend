@@ -1,0 +1,40 @@
+---
+interface Props {
+  variant?: "primary" | "secondary" | "danger";
+  size?: "md" | "sm";
+  type?: "button" | "submit";
+  class?: string;
+  [attr: string]: unknown;
+}
+
+const {
+  variant = "primary",
+  size = "md",
+  type = "button",
+  class: className,
+  ...attrs
+} = Astro.props;
+
+const variants = {
+  primary:
+    "bg-gradient-to-r from-palette-1 to-palette-2 text-white shadow-lg shadow-palette-1/10 hover:from-palette-2 hover:to-palette-3 active:scale-[0.99]",
+  secondary:
+    "border border-palette-3/30 bg-white text-palette-3 hover:bg-palette-3/10",
+  danger:
+    "bg-[#b84a5a] text-white hover:bg-[#a13d4c] active:scale-[0.99]",
+};
+const sizes = { md: "h-11 px-5", sm: "h-9 px-3" };
+---
+
+<button
+  type={type}
+  class:list={[
+    "cursor-pointer rounded-lg text-sm font-medium transition-colors duration-[2000ms] ease-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-palette-1/40 disabled:cursor-not-allowed disabled:opacity-60",
+    variants[variant],
+    sizes[size],
+    className,
+  ]}
+  {...attrs}
+>
+  <slot />
+</button>

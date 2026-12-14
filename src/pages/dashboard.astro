@@ -1,18 +1,17 @@
 ---
-import Layout from "../layouts/Layout.astro";
-import ProtectedContent from "../components/ProtectedContent.astro";
-import DashboardHeader from "../components/DashboardHeader.astro";
-import UserCard from "../components/UserCard.astro";
+import AppShell from "../layouts/AppShell.astro";
+import InventorySummary from "../components/InventorySummary.astro";
 ---
 
-<Layout title="Dashboard">
-  <ProtectedContent allowedRoles={["ADMIN", "EMPLOYEE"]}>
-    <div class="flex h-dvh flex-col bg-base">
-      <DashboardHeader />
-
-      <main class="flex min-h-0 flex-1 items-center justify-center">
-        <UserCard />
-      </main>
+<AppShell title="Dashboard">
+  <div class="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-8">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-palette-3 sm:text-3xl">
+        ¡Bienvenido, <span data-user="username">…</span>!
+      </h1>
+      <p class="mt-1 text-sm text-palette-2">Este es el resumen de tu inventario.</p>
     </div>
-  </ProtectedContent>
-</Layout>
+
+    <InventorySummary />
+  </div>
+</AppShell>

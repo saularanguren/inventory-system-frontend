@@ -1,0 +1,478 @@
+---
+import Button from "./Button.astro";
+import Field from "./Field.astro";
+import Modal from "./Modal.astro";
+import SearchInput from "./SearchInput.astro";
+
+const input =
+  "w-full rounded-lg border border-palette-3/30 bg-white px-3 text-sm text-basetext outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40";
+---
+
+<section class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <SearchInput id="product-search" placeholder="Buscar por nombre o SKU..." />
+      <select
+        id="category-filter"
+        aria-label="Filtrar por categoría"
+        class={`h-11 sm:w-56 ${input}`}
+      >
+        <option value="">Todas las categorías</option>
+      </select>
+      <div class="hidden" data-visible-for="ADMIN">
+        <label class="flex cursor-pointer items-center gap-2 text-sm text-palette-3">
+          <input id="show-inactive" type="checkbox" class="h-4 w-4 accent-palette-1" />
+          Mostrar inactivos
+        </label>
+      </div>
+    </div>
+    <div class="hidden" data-visible-for="ADMIN">
+      <Button id="new-product">Nuevo producto</Button>
+    </div>
+  </div>
+
+  <p id="rate-caption" class="text-xs text-palette-3/60"></p>
+
+  <div
+    class="overflow-x-auto rounded-2xl border border-palette-3/20 bg-white shadow-lg shadow-palette-1/10"
+  >
+    <table class="w-full text-left text-sm">
+      <thead class="bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70">
+        <tr>
+          <th class="px-4 py-3 font-medium">SKU</th>
+          <th class="px-4 py-3 font-medium">Producto</th>
+          <th class="hidden px-4 py-3 font-medium md:table-cell">Categoría</th>
+          <th class="px-4 py-3 font-medium">Precio</th>
+          <th class="hidden px-4 py-3 font-medium lg:table-cell">Precio Bs</th>
+          <th class="px-4 py-3 font-medium">Stock</th>
+          <th class="hidden px-4 py-3 font-medium" data-visible-for="ADMIN">Estado</th>
+          <th class="hidden px-4 py-3 text-right font-medium" data-visible-for="ADMIN">
+            Acciones
+          </th>
+        </tr>
+      </thead>
+      <tbody id="product-rows"></tbody>
+    </table>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p id="product-count" class="text-xs text-palette-3/60"></p>
+    <div class="flex items-center gap-3">
+      <Button variant="secondary" size="sm" id="prev-page">Anterior</Button>
+      <span id="page-info" class="text-sm text-palette-3"></span>
+      <Button variant="secondary" size="sm" id="next-page">Siguiente</Button>
+    </div>
+  </div>
+</section>
+
+<Modal id="product-modal" title="Nuevo producto">
+  <form id="product-form" novalidate class="space-y-4">
+    <p id="product-sku" class="hidden rounded-lg bg-palette-1/10 px-3 py-2 text-sm text-palette-3"></p>
+
+    <Field id="product-name" label="Nombre">
+      <input
+        id="product-name"
+        type="text"
+        maxlength="150"
+        autocomplete="off"
+        autofocus
+        class={`h-11 ${input}`}
+      />
+    </Field>
+
+    <Field id="product-description" label="Descripción (opcional)">
+      <textarea
+        id="product-description"
+        rows="2"
+        maxlength="2000"
+        class={`py-2 ${input}`}></textarea>
+    </Field>
+
+    <Field id="product-category" label="Categoría">
+      <select id="product-category" class={`h-11 ${input}`}></select>
+    </Field>
+
+    <Field id="product-price" label="Precio" hint="Hasta 2 decimales">
+      <div class="relative">
+        <input
+          id="product-price"
+          type="number"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+          class={`h-11 pr-16 ${input}`}
+        />
+        <span
+          id="price-currency"
+          class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-palette-3/60"
+        ></span>
+      </div>
+    </Field>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <Field id="product-stock" label="Stock actual">
+        <input
+          id="product-stock"
+          type="number"
+          min="0"
+          step="1"
+          inputmode="numeric"
+          class={`h-11 ${input}`}
+        />
+      </Field>
+      <Field id="product-min-stock" label="Stock mínimo (opcional)">
+        <input
+          id="product-min-stock"
+          type="number"
+          min="0"
+          step="1"
+          inputmode="numeric"
+          class={`h-11 ${input}`}
+        />
+      </Field>
+    </div>
+
+    <div class="flex justify-end gap-3 pt-2">
+      <Button variant="secondary" data-modal-close>Cancelar</Button>
+      <Button type="submit" id="product-submit">Guardar</Button>
+    </div>
+  </form>
+</Modal>
+
+<script>
+  import { apiFetch } from "../lib/api.js";
+  import { fetchCurrentUser, getCachedUser } from "../lib/auth.js";
+  import { showToast } from "../lib/toast.js";
+  import { confirmAction } from "../lib/confirm.js";
+  import {
+    debounce,
+    escapeHtml,
+    formatAmount,
+    formatDateTime,
+    formatInt,
+  } from "../lib/format.js";
+  import {
+    BADGE,
+    BADGE_ACTIVE,
+    BADGE_INACTIVE,
+    BADGE_WARN,
+    BTN_LINK,
+    setFieldError,
+  } from "../lib/ui.js";
+
+  const PAGE_SIZE = 10;
+
+  const $ = (id) => document.getElementById(id);
+  const rows = $("product-rows");
+  const search = $("product-search");
+  const filter = $("category-filter");
+  const showInactive = $("show-inactive");
+  const caption = $("rate-caption");
+  const count = $("product-count");
+  const pageInfo = $("page-info");
+  const prevBtn = $("prev-page");
+  const nextBtn = $("next-page");
+  const modal = $("product-modal");
+  const modalTitle = modal.querySelector("[data-modal-title]");
+  const form = $("product-form");
+  const skuLine = $("product-sku");
+  const nameInput = $("product-name");
+  const descInput = $("product-description");
+  const categorySelect = $("product-category");
+  const priceInput = $("product-price");
+  const stockInput = $("product-stock");
+  const minStockInput = $("product-min-stock");
+  const priceCurrency = $("price-currency");
+  const submitBtn = $("product-submit");
+
+  let isAdmin = false;
+  let categories = []; // categorías activas
+  let products = [];
+  let editing = null; // producto en edición (null = creando)
+  let page = 1;
+  let requestId = 0;
+
+  // ---------- Listado ----------
+
+  async function load() {
+    const current = ++requestId;
+    const params = new URLSearchParams({ page, page_size: PAGE_SIZE });
+    if (search.value.trim()) params.set("q", search.value.trim());
+    if (filter.value) params.set("category_id", filter.value);
+    if (isAdmin && showInactive.checked) params.set("include_inactive", "true");
+
+    try {
+      const data = await apiFetch(`/products?${params}`);
+      if (current !== requestId) return; // llegó una respuesta más nueva
+
+      const totalPages = Math.max(1, Math.ceil(data.total / data.page_size));
+      if (page > totalPages) {
+        page = totalPages; // por ejemplo, tras desactivar el último de la página
+        return load();
+      }
+
+      products = data.items;
+      render(data, totalPages);
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    }
+  }
+
+  function rowHtml(p) {
+    const low = p.stock_quantity <= p.min_stock;
+    const stock = `<span class="font-medium text-palette-3">${formatInt(p.stock_quantity)}</span>${
+      low
+        ? ` <span title="Mínimo: ${p.min_stock}" class="${BADGE} ${BADGE_WARN}">Stock bajo</span>`
+        : ""
+    }`;
+    const priceBs =
+      p.price_bs === null
+        ? "—"
+        : `${formatAmount(p.price_bs)} <span class="text-xs text-palette-3/60">Bs</span>`;
+
+    let adminCells = "";
+    if (isAdmin) {
+      const status = p.is_active
+        ? `<span class="${BADGE} ${BADGE_ACTIVE}">Activo</span>`
+        : `<span class="${BADGE} ${BADGE_INACTIVE}">Inactivo</span>`;
+      const toggle = p.is_active
+        ? `<button type="button" data-action="deactivate" data-id="${p.id}" class="${BTN_LINK}">Desactivar</button>`
+        : `<button type="button" data-action="reactivate" data-id="${p.id}" class="${BTN_LINK}">Reactivar</button>`;
+      const remove = `<button type="button" data-action="delete" data-id="${p.id}" class="${BTN_LINK} hover:text-[#b84a5a]">Eliminar</button>`;
+      adminCells = `
+        <td class="px-4 py-3">${status}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-right">
+          <button type="button" data-action="edit" data-id="${p.id}" class="${BTN_LINK}">Editar</button>
+          ${toggle}
+          ${remove}
+        </td>`;
+    }
+
+    return `
+      <tr class="border-t border-palette-3/10 transition-colors hover:bg-palette-1/5">
+        <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-palette-3/70">${escapeHtml(p.sku)}</td>
+        <td class="px-4 py-3">
+          <p class="font-medium text-palette-3">${escapeHtml(p.name)}</p>
+          ${p.description ? `<p class="line-clamp-1 text-xs text-palette-3/60">${escapeHtml(p.description)}</p>` : ""}
+        </td>
+        <td class="hidden px-4 py-3 text-palette-3/70 md:table-cell">${escapeHtml(p.category_name)}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-palette-3">${formatAmount(p.price)} <span class="text-xs text-palette-3/60">${escapeHtml(p.price_currency)}</span></td>
+        <td class="hidden whitespace-nowrap px-4 py-3 text-palette-3 lg:table-cell">${priceBs}</td>
+        <td class="whitespace-nowrap px-4 py-3">${stock}</td>
+        ${adminCells}
+      </tr>`;
+  }
+
+  function render(data, totalPages) {
+    rows.innerHTML = products.length
+      ? products.map(rowHtml).join("")
+      : `<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-palette-3/60">No se encontraron productos.</td></tr>`;
+
+    priceCurrency.textContent = data.currency;
+    caption.textContent = data.rate
+      ? `Precios en Bs calculados con la tasa ${data.currency}: ${formatAmount(data.rate)} (${formatDateTime(data.rate_fetched_at)})`
+      : `No hay tasa guardada para ${data.currency}: los precios en Bs no están disponibles.`;
+
+    count.textContent = `${formatInt(data.total)} producto(s)`;
+    pageInfo.textContent = `Página ${data.page} de ${totalPages}`;
+    prevBtn.disabled = data.page <= 1;
+    nextBtn.disabled = data.page >= totalPages;
+  }
+
+  // ---------- Formulario ----------
+
+  function fillCategoryOptions(selectedId, selectedName) {
+    const list = [...categories];
+    // Si la categoría del producto fue desactivada, igual se muestra para no perderla
+    if (selectedId && !list.some((c) => c.id === selectedId)) {
+      list.push({ id: selectedId, name: `${selectedName} (inactiva)` });
+    }
+    categorySelect.innerHTML =
+      `<option value="">Selecciona una categoría</option>` +
+      list
+        .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+        .join("");
+    categorySelect.value = selectedId ? String(selectedId) : "";
+  }
+
+  function openForm(product = null) {
+    editing = product;
+    modalTitle.textContent = product ? "Editar producto" : "Nuevo producto";
+    skuLine.textContent = product ? `SKU: ${product.sku}` : "";
+    skuLine.classList.toggle("hidden", !product);
+
+    nameInput.value = product?.name ?? "";
+    descInput.value = product?.description ?? "";
+    // Al crear, se preselecciona la categoría que esté filtrada en pantalla
+    fillCategoryOptions(
+      product?.category_id ?? (Number(filter.value) || null),
+      product?.category_name,
+    );
+    priceInput.value = product?.price ?? "";
+    stockInput.value = product?.stock_quantity ?? 0;
+    minStockInput.value = product?.min_stock ?? "";
+
+    [nameInput, categorySelect, priceInput, stockInput, minStockInput].forEach(
+      (el) => setFieldError(el, ""),
+    );
+    modal.showModal();
+  }
+
+  // Valida y arma el cuerpo de la petición (null si hay errores)
+  function readForm() {
+    const name = nameInput.value.trim();
+    const price = priceInput.value.trim();
+    const stock = stockInput.value.trim();
+    const minStock = minStockInput.value.trim();
+    let valid = true;
+
+    const check = (input, message) => {
+      setFieldError(input, message);
+      if (message) valid = false;
+    };
+    const wholeNumber = "Ingresa un número entero (0 o más)";
+
+    check(nameInput, name.length < 2 ? "El nombre debe tener al menos 2 caracteres" : "");
+    check(categorySelect, categorySelect.value ? "" : "Selecciona una categoría");
+    check(
+      priceInput,
+      /^\d{1,10}(\.\d{1,2})?$/.test(price) ? "" : "Ingresa un precio válido (máximo 2 decimales)",
+    );
+    check(stockInput, /^\d+$/.test(stock) ? "" : wholeNumber);
+    check(minStockInput, minStock === "" || /^\d+$/.test(minStock) ? "" : wholeNumber);
+    if (!valid) return null;
+
+    const body = {
+      name,
+      description: descInput.value.trim() || null,
+      category_id: Number(categorySelect.value),
+      price, // se envía como texto para no perder exactitud con decimales
+      stock_quantity: Number(stock),
+    };
+    // Vacío = que el servidor use el mínimo por defecto de la configuración
+    if (minStock !== "") body.min_stock = Number(minStock);
+    return body;
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = readForm();
+    if (!body) return;
+
+    const creating = editing === null;
+    submitBtn.disabled = true;
+    try {
+      if (creating) {
+        await apiFetch("/products", { method: "POST", body });
+      } else {
+        await apiFetch(`/products/${editing.id}`, { method: "PATCH", body });
+      }
+      modal.close();
+      showToast(creating ? "Producto creado" : "Producto actualizado", "success");
+      await load();
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  // ---------- Acciones de cada fila ----------
+
+  rows.addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-action]");
+    if (!button) return;
+    const product = products.find((p) => p.id === Number(button.dataset.id));
+    if (!product) return;
+
+    try {
+      if (button.dataset.action === "edit") {
+        openForm(product);
+      } else if (button.dataset.action === "deactivate") {
+        const ok = await confirmAction({
+          title: "Desactivar producto",
+          message: `"${product.name}" dejará de aparecer en el listado. Podrás reactivarlo cuando quieras.`,
+          confirmText: "Desactivar",
+        });
+        if (!ok) return;
+        await apiFetch(`/products/${product.id}`, {
+          method: "PATCH",
+          body: { is_active: false },
+        });
+        showToast("Producto desactivado", "success");
+        await load();
+      } else if (button.dataset.action === "reactivate") {
+        await apiFetch(`/products/${product.id}`, {
+          method: "PATCH",
+          body: { is_active: true },
+        });
+        showToast("Producto reactivado", "success");
+        await load();
+      } else if (button.dataset.action === "delete") {
+        const ok = await confirmAction({
+          title: "Eliminar producto",
+          message: `"${product.name}" (${product.sku}) se eliminará de forma permanente. Esta acción no se puede deshacer. Si solo quieres ocultarlo, usa "Desactivar".`,
+          confirmText: "Eliminar",
+        });
+        if (!ok) return;
+        await apiFetch(`/products/${product.id}`, { method: "DELETE" });
+        showToast("Producto eliminado", "success");
+        await load();
+      }
+    } catch (error) {
+      showToast(error.message, "error", 8000);
+    }
+  });
+
+  // ---------- Buscador, filtros y paginación ----------
+
+  function reloadFromFirstPage() {
+    page = 1;
+    load();
+  }
+
+  search.addEventListener("input", debounce(reloadFromFirstPage, 300));
+  filter.addEventListener("change", reloadFromFirstPage);
+  showInactive.addEventListener("change", reloadFromFirstPage);
+  prevBtn.addEventListener("click", () => {
+    page -= 1;
+    load();
+  });
+  nextBtn.addEventListener("click", () => {
+    page += 1;
+    load();
+  });
+  $("new-product").addEventListener("click", () => openForm());
+
+  // ---------- Arranque ----------
+
+  async function init() {
+    const user = getCachedUser() ?? (await fetchCurrentUser());
+    if (!user) return; // ProtectedContent ya se encarga de redirigir
+    isAdmin = user.role === "ADMIN";
+
+    try {
+      categories = await apiFetch("/categories");
+      filter.insertAdjacentHTML(
+        "beforeend",
+        categories
+          .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+          .join(""),
+      );
+
+      if (isAdmin) {
+        // El valor por defecto del stock mínimo se muestra como pista en el formulario
+        apiFetch("/config/inventory")
+          .then((config) => {
+            minStockInput.placeholder = `Por defecto: ${config.default_min_stock}`;
+          })
+          .catch(() => {});
+      }
+      await load();
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    }
+  }
+
+  init();
+</script>

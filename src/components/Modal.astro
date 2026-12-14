@@ -1,0 +1,52 @@
+---
+interface Props {
+  id: string;
+  title: string;
+  wide?: boolean;
+}
+
+const { id, title, wide = false } = Astro.props;
+---
+
+<dialog
+  id={id}
+  aria-labelledby={`${id}-title`}
+  class={`m-auto max-h-[90dvh] w-[calc(100%-2rem)] ${wide ? "max-w-3xl" : "max-w-lg"} m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-palette-3/20 bg-white p-0 text-basetext shadow-2xl shadow-palette-1/10 backdrop:backdrop:bg-[#0a1a14]/40 backdrop:backdrop-blur-sm`}
+>
+  <div class="flex items-center justify-between border-b border-palette-3/20 px-6 py-4">
+    <h2 id={`${id}-title`} data-modal-title class="text-lg font-semibold text-palette-3">
+      {title}
+    </h2>
+    <button
+      type="button"
+      data-modal-close
+      aria-label="Cerrar"
+      class="rounded-lg p-2 text-palette-3/60 transition-colors hover:bg-palette-3/10 hover:text-palette-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-palette-1/40"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke-width="1.8"
+        stroke="currentColor"
+        class="h-5 w-5"
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+      </svg>
+    </button>
+  </div>
+  <div class="px-6 py-5">
+    <slot />
+  </div>
+</dialog>
+
+<script>
+  // Cierra con cualquier botón [data-modal-close] o al hacer clic en el fondo oscuro
+  document.querySelectorAll("dialog").forEach((dialog) => {
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog || e.target.closest("[data-modal-close]")) {
+        dialog.close();
+      }
+    });
+  });
+</script>

@@ -1,0 +1,853 @@
+---
+import Button from "./Button.astro";
+import Field from "./Field.astro";
+import Modal from "./Modal.astro";
+import SearchInput from "./SearchInput.astro";
+import { BTN_LINK } from "../lib/ui.js";
+
+const control =
+  "h-11 w-full rounded-lg border border-palette-3/30 bg-white px-3 text-sm text-basetext outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40";
+const card =
+  "rounded-2xl border border-palette-3/20 bg-white p-5 shadow-lg shadow-palette-1/10 sm:p-6";
+
+const channels = [
+  { value: "PRESENCIAL", label: "Presencial", hint: "Se entrega en el acto" },
+  { value: "ONLINE", label: "Online", hint: "Queda en almacén hasta despacharse" },
+];
+---
+
+<div class="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
+  <!-- ============ Columna izquierda ============ -->
+  <div class="space-y-6">
+    <section class={card}>
+      <h2 class="text-lg font-semibold text-palette-3">Productos</h2>
+      <p class="mt-1 text-xs text-palette-3/60">
+        Busca por nombre o SKU. Si queda un solo resultado, Enter lo agrega.
+      </p>
+      <div class="mt-4 space-y-3">
+        <SearchInput id="product-search" placeholder="Buscar producto..." />
+        <ul
+          id="product-results"
+          class="divide-y divide-palette-3/10 overflow-hidden rounded-xl border border-palette-3/20"
+        >
+        </ul>
+      </div>
+    </section>
+
+    <section class={card}>
+      <h2 class="text-lg font-semibold text-palette-3">Carrito</h2>
+      <p id="cart-empty" class="py-8 text-center text-sm text-palette-3/60">
+        Aún no has agregado productos.
+      </p>
+      <div id="cart-table" class="mt-4 hidden overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs uppercase tracking-wide text-palette-3/60">
+            <tr>
+              <th class="px-3 py-2 font-medium">Producto</th>
+              <th class="px-3 py-2 text-right font-medium">Precio</th>
+              <th class="px-3 py-2 text-right font-medium">Cantidad</th>
+              <th class="px-3 py-2 text-right font-medium">Subtotal</th>
+              <th class="px-3 py-2"><span class="sr-only">Quitar</span></th>
+            </tr>
+          </thead>
+          <tbody id="cart-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class={card}>
+      <h2 class="text-lg font-semibold text-palette-3">Datos de la venta</h2>
+
+      <fieldset class="mt-4">
+        <legend class="sr-only">Canal de la venta</legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          {
+            channels.map((c) => (
+              <label class="cursor-pointer">
+                <input
+                  type="radio"
+                  name="channel"
+                  value={c.value}
+                  checked={c.value === "PRESENCIAL"}
+                  class="peer sr-only"
+                />
+                <div class="rounded-lg border border-palette-3/30 px-4 py-3 text-center transition-colors hover:bg-palette-3/5 peer-checked:border-palette-1 peer-checked:bg-palette-1/15 peer-focus-visible:ring-2 peer-focus-visible:ring-palette-1/40">
+                  <span class="block text-sm font-semibold text-palette-3">{c.label}</span>
+                  <span class="block text-xs text-palette-2">{c.hint}</span>
+                </div>
+              </label>
+            ))
+          }
+        </div>
+      </fieldset>
+
+      <div class="mt-5 grid gap-x-4 sm:grid-cols-2">
+        <Field id="customer-name" label="Nombre del cliente (opcional)">
+          <input
+            id="customer-name"
+            type="text"
+            maxlength="100"
+            autocomplete="off"
+            class={control}
+          />
+        </Field>
+        <Field id="customer-document" label="Cédula (opcional)">
+          <input
+            id="customer-document"
+            type="text"
+            maxlength="30"
+            autocomplete="off"
+            placeholder="V-12345678"
+            class={control}
+          />
+        </Field>
+      </div>
+
+      <!-- Solo para ventas online -->
+      <div id="delivery-fields" class="hidden">
+        <div class="grid gap-x-4 sm:grid-cols-2">
+          <Field id="customer-phone" label="Teléfono">
+            <input
+              id="customer-phone"
+              type="tel"
+              maxlength="30"
+              autocomplete="off"
+              class={control}
+            />
+          </Field>
+          <Field id="delivery-address" label="Dirección de entrega">
+            <input
+              id="delivery-address"
+              type="text"
+              maxlength="255"
+              autocomplete="off"
+              class={control}
+            />
+          </Field>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ Columna derecha ============ -->
+  <div class="space-y-6 lg:sticky lg:top-4">
+    <section class={card}>
+      <h2 class="text-lg font-semibold text-palette-3">Resumen</h2>
+
+      <div
+        id="rate-warning"
+        role="alert"
+        class="mt-3 hidden rounded-lg border border-[#b84a5a]/40 bg-[#b84a5a]/10 px-3 py-2 text-xs text-palette-3"
+      >
+        No hay una tasa guardada para <strong id="warning-currency"></strong>. Actualízalas
+        en <a href="/rates" class="font-medium underline">Tasas</a> antes de vender.
+      </div>
+
+      <div id="discount-row" class="hidden">
+        <label class="mt-4 flex cursor-pointer items-center gap-2 text-sm text-palette-3">
+          <input id="apply-discount" type="checkbox" class="h-4 w-4 accent-palette-1" />
+          <span id="discount-label"></span>
+        </label>
+      </div>
+
+      <div class="mt-4 space-y-1.5 text-sm text-palette-3">
+        <p class="flex justify-between gap-3">
+          <span>Subtotal</span><span id="sum-subtotal" class="whitespace-nowrap">—</span>
+        </p>
+        <div id="sum-discount-row" class="hidden">
+          <p class="flex justify-between gap-3">
+            <span>Descuento</span><span id="sum-discount" class="whitespace-nowrap"></span>
+          </p>
+        </div>
+        <p class="flex justify-between gap-3">
+          <span id="sum-tax-label">IVA</span>
+          <span id="sum-tax" class="whitespace-nowrap">—</span>
+        </p>
+        <p
+          class="flex justify-between gap-3 border-t border-palette-3/20 pt-2 text-palette-3 font-semibold"
+        >
+          <span id="sum-total-label">Total</span>
+          <span id="sum-total" class="whitespace-nowrap">—</span>
+        </p>
+        <p class="flex justify-between gap-3 font-semibold">
+          <span>Total en bolívares</span>
+          <span id="sum-total-bs" class="whitespace-nowrap">—</span>
+        </p>
+      </div>
+      <p id="rate-line" class="mt-2 text-xs text-palette-3/60"></p>
+    </section>
+
+    <section class={card}>
+      <h2 class="text-lg font-semibold text-palette-3">Pagos</h2>
+      <p class="mt-1 text-xs text-palette-3/60">
+        Elige cómo paga el cliente y en qué moneda. Puedes combinar métodos y monedas: lo
+        pagado se compara con el total en bolívares.
+      </p>
+
+      <div id="payment-rows" class="mt-4 space-y-3"></div>
+
+      <button type="button" id="add-payment" class={`mt-3 ${BTN_LINK}`}>
+        + Agregar otro pago
+      </button>
+
+      <p id="paid-line" class="mt-3 text-sm text-palette-3"></p>
+      <p id="payments-error" role="alert" class="min-h-[1rem] text-xs text-[#b84a5a]"></p>
+    </section>
+
+    <Button id="submit-sale" disabled class="w-full">Registrar venta</Button>
+  </div>
+</div>
+
+<Modal id="sale-success-modal" title="Venta registrada">
+  <div class="space-y-4">
+    <div class="rounded-xl bg-palette-1/10 p-4 text-center">
+      <p id="success-code" class="font-mono text-sm text-palette-3/70"></p>
+      <p id="success-total" class="mt-1 text-2xl font-semibold text-palette-3"></p>
+      <p id="success-bs" class="text-sm text-palette-3/70"></p>
+      <p id="success-status" class="mt-2"></p>
+    </div>
+    <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <Button variant="secondary" data-modal-close>Registrar otra venta</Button>
+      <a
+        href="/sales"
+        class="inline-flex h-11 items-center justify-center rounded-lg border border-palette-3 bg-gradient-to-r from-palette-1 to-palette-2 px-5 text-sm font-medium text-palette-4 shadow-lg shadow-palette-1/10 transition-all hover:from-palette-2 hover:to-palette-3"
+      >
+        Ver ventas
+      </a>
+    </div>
+  </div>
+</Modal>
+
+<script>
+  import { apiFetch } from "../lib/api.js";
+  import { showToast } from "../lib/toast.js";
+  import { loadRates, onRates } from "../lib/rates.js";
+  import { debounce, escapeHtml, formatAmount, formatDecimals } from "../lib/format.js";
+  import { BTN_LINK, CONTROL, setFieldError } from "../lib/ui.js";
+  import {
+    CURRENCY_LABELS,
+    METHOD_LABELS,
+    PAYMENT_CURRENCIES,
+    statusBadge,
+  } from "../lib/labels.js";
+  import {
+    calculateTotals,
+    fromCents,
+    parseMoneyToCents,
+    toBsCents,
+    toCents,
+  } from "../lib/sale-calc.js";
+
+  const MAX_PAYMENTS = 8;
+  const METHOD_ORDER = Object.keys(METHOD_LABELS);
+  const FIELD = CONTROL.replace("h-11", "h-10");
+  // Botón de moneda: "pulsado" cuando es la elegida
+  const TOGGLE =
+    "rounded-md border border-palette-3/30 px-3 py-1 text-xs font-medium text-palette-3/70 transition-colors hover:bg-palette-3/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-palette-1/40 aria-pressed:border-palette-1 aria-pressed:bg-palette-1/15 aria-pressed:text-palette-3 disabled:cursor-not-allowed disabled:opacity-40";
+  const TOGGLE_FIXED =
+    "rounded-md border border-palette-1 bg-palette-1/15 px-3 py-1 text-xs font-medium text-palette-3";
+
+  const $ = (id) => document.getElementById(id);
+
+  const search = $("product-search");
+  const resultsList = $("product-results");
+  const cartRows = $("cart-rows");
+  const cartTable = $("cart-table");
+  const cartEmpty = $("cart-empty");
+  const deliveryFields = $("delivery-fields");
+  const nameInput = $("customer-name");
+  const docInput = $("customer-document");
+  const phoneInput = $("customer-phone");
+  const addressInput = $("delivery-address");
+  const discountRow = $("discount-row");
+  const discountCheck = $("apply-discount");
+  const discountLabel = $("discount-label");
+  const rateWarning = $("rate-warning");
+  const paymentRows = $("payment-rows");
+  const addPaymentBtn = $("add-payment");
+  const paidLine = $("paid-line");
+  const paymentsError = $("payments-error");
+  const submitBtn = $("submit-sale");
+  const successModal = $("sale-success-modal");
+
+  let config = null; // IVA, descuento y moneda configurados
+  let rate = null; // Bs por 1 unidad de la moneda de la venta (null = no hay tasa)
+  let allRates = {}; // tasas de USD, EUR y USDT
+  let results = []; // resultados de la búsqueda
+  const cart = new Map(); // id del producto -> { product, quantity }
+  let payments = []; // filas de pago: { id, method, currency, text }
+  let nextPayId = 1;
+  let requestId = 0;
+
+  const money = (cents) => formatAmount(fromCents(cents));
+  // Centavos de bolívar (pueden traer decimales) -> texto
+  const bs = (cents) => formatAmount(fromCents(Math.round(cents)));
+  // Bs que vale 1 unidad de esa moneda (el bolívar vale 1; null = sin tasa)
+  const rateOf = (currency) =>
+    currency === "BS" ? 1 : (allRates[currency]?.rate ?? null);
+  const selectedChannel = () =>
+    document.querySelector('input[name="channel"]:checked').value;
+  const discountApplied = () =>
+    Boolean(config?.discount_enabled && discountCheck.checked);
+
+  // ---------- Búsqueda de productos ----------
+
+  async function searchProducts() {
+    const request = ++requestId;
+    const params = new URLSearchParams({ page_size: 8 });
+    if (search.value.trim()) params.set("q", search.value.trim());
+
+    try {
+      const data = await apiFetch(`/products?${params}`);
+      if (request !== requestId) return;
+      results = data.items;
+      renderResults();
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    }
+  }
+
+  function renderResults() {
+    if (!results.length) {
+      resultsList.innerHTML = `<li class="px-4 py-6 text-center text-sm text-palette-3/60">No se encontraron productos.</li>`;
+      return;
+    }
+    resultsList.innerHTML = results
+      .map((p) => {
+        const out = p.stock_quantity <= 0;
+        return `
+        <li class="flex items-center justify-between gap-3 px-4 py-3">
+          <div class="min-w-0">
+            <p class="truncate font-medium text-palette-3">${escapeHtml(p.name)}</p>
+            <p class="text-xs text-palette-3/60">${escapeHtml(p.sku)} · ${escapeHtml(p.category_name)} · ${
+              out ? "Sin stock" : `Stock: ${p.stock_quantity}`
+            }</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-3">
+            <span class="whitespace-nowrap text-sm text-palette-3">${formatAmount(p.price)} ${escapeHtml(p.price_currency)}</span>
+            <button type="button" data-add="${p.id}" ${out ? "disabled" : ""} class="${BTN_LINK} disabled:cursor-not-allowed disabled:opacity-40">Agregar</button>
+          </div>
+        </li>`;
+      })
+      .join("");
+  }
+
+  // ---------- Carrito ----------
+
+  function addToCart(product) {
+    const quantity = (cart.get(product.id)?.quantity ?? 0) + 1;
+    if (quantity > product.stock_quantity) {
+      showToast(`Stock máximo disponible: ${product.stock_quantity}`, "warning");
+      return;
+    }
+    cart.set(product.id, { product, quantity });
+    renderCart();
+    recalc();
+  }
+
+  function lineSubtotal({ product, quantity }) {
+    return toCents(product.price) * quantity;
+  }
+
+  function renderCart() {
+    cartEmpty.classList.toggle("hidden", cart.size > 0);
+    cartTable.classList.toggle("hidden", cart.size === 0);
+
+    cartRows.innerHTML = [...cart.values()]
+      .map((line) => {
+        const { product, quantity } = line;
+        return `
+        <tr class="border-t border-palette-3/10">
+          <td class="px-3 py-3">
+            <p class="font-medium text-palette-3">${escapeHtml(product.name)}</p>
+            <p class="font-mono text-[11px] text-palette-3/60">${escapeHtml(product.sku)}</p>
+          </td>
+          <td class="whitespace-nowrap px-3 py-3 text-right text-palette-3">${formatAmount(product.price)}</td>
+          <td class="px-3 py-3 text-right">
+            <input type="number" min="1" max="${product.stock_quantity}" step="1" value="${quantity}"
+              data-qty="${product.id}" aria-label="Cantidad de ${escapeHtml(product.name)}"
+              class="h-9 w-20 rounded-lg border border-palette-3/30 bg-white px-2 text-right text-sm text-basetext outline-none focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40" />
+            <p class="mt-0.5 text-[11px] text-palette-3/60">Stock: ${product.stock_quantity}</p>
+          </td>
+          <td data-line-subtotal="${product.id}" class="whitespace-nowrap px-3 py-3 text-right font-medium text-palette-3">${money(lineSubtotal(line))}</td>
+          <td class="px-3 py-3 text-right">
+            <button type="button" data-remove="${product.id}" class="${BTN_LINK} hover:text-[#b84a5a]">Quitar</button>
+          </td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  function updateLineSubtotal(id) {
+    const cell = cartRows.querySelector(`[data-line-subtotal="${id}"]`);
+    if (cell) cell.textContent = money(lineSubtotal(cart.get(id)));
+  }
+
+  // ---------- Pagos (filas: método + moneda + monto) ----------
+
+  const newPayment = (method = "EFECTIVO") => ({
+    id: nextPayId++,
+    method,
+    currency: PAYMENT_CURRENCIES[method][0],
+    text: "",
+  });
+
+  const nextUnusedMethod = () =>
+    METHOD_ORDER.find((m) => !payments.some((p) => p.method === m)) ?? "EFECTIVO";
+
+  // Monto de una fila en centavos: 0 si está vacía, NaN si es inválido
+  const paymentCents = (p) => (p.text.trim() ? parseMoneyToCents(p.text) : 0);
+
+  function paymentRowHtml(p, canRemove) {
+    const allowed = PAYMENT_CURRENCIES[p.method];
+    const methodOptions = METHOD_ORDER.map(
+      (m) =>
+        `<option value="${m}" ${m === p.method ? "selected" : ""}>${METHOD_LABELS[m]}</option>`,
+    ).join("");
+
+    const currencies =
+      allowed.length > 1
+        ? allowed
+            .map(
+              (c) =>
+                `<button type="button" data-pay-currency="${p.id}" data-value="${c}"
+                  aria-pressed="${c === p.currency}" class="${TOGGLE}"
+                  ${rateOf(c) === null ? 'disabled title="Sin tasa guardada"' : ""}>${CURRENCY_LABELS[c]}</button>`,
+            )
+            .join("")
+        : `<span class="${TOGGLE_FIXED}">${CURRENCY_LABELS[allowed[0]]}</span>`;
+
+    return `
+      <div class="space-y-2 rounded-xl border border-palette-3/20 p-3">
+        <div class="flex items-center gap-2">
+          <select data-pay-method="${p.id}" aria-label="Método de pago" class="${FIELD} flex-1">${methodOptions}</select>
+          ${
+            canRemove
+              ? `<button type="button" data-pay-remove="${p.id}" aria-label="Quitar este pago" class="${BTN_LINK} hover:text-[#b84a5a]">Quitar</button>`
+              : ""
+          }
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Moneda del pago">${currencies}</div>
+        <div class="flex items-center gap-2">
+          <input type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"
+            value="${escapeHtml(p.text)}" data-pay-amount="${p.id}"
+            aria-label="Monto en ${CURRENCY_LABELS[p.currency]}" class="${FIELD} flex-1" />
+          <button type="button" data-pay-fill="${p.id}" class="${BTN_LINK}">Completar</button>
+        </div>
+        <p data-pay-hint="${p.id}" class="min-h-[1rem] text-sm text-palette-3/60 font-semibold"></p>
+      </div>`;
+  }
+
+  function renderPayments() {
+    paymentRows.innerHTML = payments
+      .map((p) => paymentRowHtml(p, payments.length > 1))
+      .join("");
+    addPaymentBtn.disabled = payments.length >= MAX_PAYMENTS;
+    if (config) updatePayments(currentTotals().total);
+  }
+
+  function focusAmount(id) {
+    paymentRows.querySelector(`[data-pay-amount="${id}"]`)?.focus();
+  }
+
+  // Lo pagado (en Bs, sin redondear) frente al total (en Bs). Unidad: centavos de Bs.
+  function paymentsSummary(totalCents) {
+    let paidExact = 0;
+    let invalid = false;
+    for (const p of payments) {
+      if (!p.text.trim()) continue;
+      const cents = paymentCents(p);
+      const r = rateOf(p.currency);
+      if (Number.isNaN(cents) || cents <= 0 || r === null) {
+        invalid = true;
+        continue;
+      }
+      paidExact += cents * r;
+    }
+    const totalExact = rate === null ? 0 : totalCents * rate;
+    return { paidExact, totalExact, diff: paidExact - totalExact, invalid };
+  }
+
+  function updatePayments(totalCents) {
+    const cur = config.preferred_currency;
+
+    // Equivalencia de cada fila: en Bs si paga en divisa, en la moneda de la venta si paga en Bs
+    for (const p of payments) {
+      const hint = paymentRows.querySelector(`[data-pay-hint="${p.id}"]`);
+      if (!hint) continue;
+      const cents = paymentCents(p);
+      const r = rateOf(p.currency);
+      if (!cents || Number.isNaN(cents) || r === null || rate === null) {
+        hint.textContent = "";
+        continue;
+      }
+      hint.textContent =
+        p.currency === "BS"
+          ? `≈ ${money(Math.round((cents * r) / rate))} ${cur}`
+          : `≈ ${bs(cents * r)} Bs`;
+    }
+
+    if (rate === null) {
+      paidLine.textContent = "";
+      return;
+    }
+    const s = paymentsSummary(totalCents);
+    const complete = totalCents > 0 && !s.invalid && Math.abs(s.diff) <= 1;
+    let text = `Pagado ${bs(s.paidExact)} de ${bs(s.totalExact)} Bs`;
+    if (s.diff < -1) {
+      text += ` · falta ${bs(-s.diff)} Bs (≈ ${money(Math.round(-s.diff / rate))} ${cur})`;
+    } else if (s.diff > 1) {
+      text += ` · excede en ${bs(s.diff)} Bs`;
+    } else if (complete) {
+      text += " · completo";
+    }
+    paidLine.textContent = text;
+    paidLine.className = complete
+      ? "mt-3 text-sm font-medium text-palette-3"
+      : "mt-3 text-sm text-[#b8862f]";
+  }
+
+  // Pone en esa fila lo que falta para cubrir el total, en la moneda de la fila
+  function fillPayment(id) {
+    const row = payments.find((p) => p.id === id);
+    const r = row ? rateOf(row.currency) : null;
+    if (!row || r === null || rate === null) return;
+
+    const othersExact = payments
+      .filter((p) => p.id !== id)
+      .reduce((sum, p) => {
+        const cents = paymentCents(p);
+        const pr = rateOf(p.currency);
+        return sum + (Number.isNaN(cents) || pr === null ? 0 : cents * pr);
+      }, 0);
+
+    const neededBs = currentTotals().total * rate - othersExact; // centavos de Bs
+    const cents = Math.round(neededBs / r);
+    row.text = cents > 0 ? fromCents(cents) : "";
+    const input = paymentRows.querySelector(`[data-pay-amount="${id}"]`);
+    if (input) input.value = row.text;
+    paymentsError.textContent = "";
+    recalc();
+  }
+
+  // ---------- Totales (vista previa) ----------
+
+  function currentTotals() {
+    let subtotal = 0;
+    for (const line of cart.values()) subtotal += lineSubtotal(line);
+    return calculateTotals(
+      subtotal,
+      discountApplied() ? config.discount_percent : 0,
+      config.tax_rate,
+    );
+  }
+
+  function recalc() {
+    if (!config) return;
+    const cur = config.preferred_currency;
+    const t = currentTotals();
+
+    $("sum-subtotal").textContent = `${money(t.subtotal)} ${cur}`;
+    $("sum-discount-row").classList.toggle("hidden", t.discount === 0);
+    $("sum-discount").textContent = `− ${money(t.discount)} ${cur}`;
+    $("sum-tax-label").textContent = `IVA (${formatDecimals(config.tax_rate, 0, 2)} %)`;
+    $("sum-tax").textContent = `${money(t.tax)} ${cur}`;
+    $("sum-total-label").textContent = `Total en ${cur}`;
+    $("sum-total").textContent = `${money(t.total)} ${cur}`;
+    $("sum-total-bs").textContent = rate
+      ? `${formatAmount(fromCents(toBsCents(t.total, rate)))} Bs`
+      : "—";
+    $("rate-line").textContent = rate
+      ? `Tasa: 1 ${cur} = ${formatDecimals(rate, 2, 2)} Bs`
+      : "";
+
+    rateWarning.classList.toggle("hidden", rate !== null);
+    updatePayments(t.total);
+    submitBtn.disabled = cart.size === 0 || rate === null || t.total <= 0;
+  }
+
+  // ---------- Registrar la venta ----------
+
+  // Valida la pantalla y arma el cuerpo de la petición (null si hay errores)
+  function buildBody() {
+    let valid = true;
+    const check = (input, message) => {
+      setFieldError(input, message);
+      if (message) valid = false;
+    };
+    const channel = selectedChannel();
+
+    if (channel === "ONLINE") {
+      check(phoneInput, phoneInput.value.trim() ? "" : "El teléfono es obligatorio en ventas online");
+      check(addressInput, addressInput.value.trim() ? "" : "La dirección es obligatoria en ventas online");
+    }
+
+    const totals = currentTotals();
+    const list = [];
+    const used = new Set();
+    let message = "";
+
+    for (const p of payments) {
+      if (!p.text.trim()) continue;
+      const cents = paymentCents(p);
+      if (Number.isNaN(cents) || cents <= 0) {
+        message = "Revisa los pagos: cada monto debe ser mayor que 0 y tener máximo 2 decimales";
+        break;
+      }
+      if (rateOf(p.currency) === null) {
+        message = `No hay una tasa guardada para ${CURRENCY_LABELS[p.currency]}. Actualiza las tasas o paga en otra moneda`;
+        break;
+      }
+      const key = `${p.method}|${p.currency}`;
+      if (used.has(key)) {
+        message = `Tienes dos pagos de ${METHOD_LABELS[p.method]} en ${CURRENCY_LABELS[p.currency]}: suma los montos en uno solo`;
+        break;
+      }
+      used.add(key);
+      list.push({ method: p.method, currency: p.currency, amount: fromCents(cents) });
+    }
+
+    if (!message) {
+      if (!list.length) {
+        message = "Ingresa al menos un pago";
+      } else {
+        const s = paymentsSummary(totals.total);
+        if (s.diff < -1) message = `Faltan ${bs(-s.diff)} Bs para completar el pago`;
+        else if (s.diff > 1) message = `Los pagos exceden el total en ${bs(s.diff)} Bs`;
+      }
+    }
+    paymentsError.textContent = message;
+    if (message) valid = false;
+    if (!valid) return null;
+
+    return {
+      channel,
+      customer_name: nameInput.value.trim() || null,
+      customer_document: docInput.value.trim() || null,
+      customer_phone: channel === "ONLINE" ? phoneInput.value.trim() : null,
+      delivery_address: channel === "ONLINE" ? addressInput.value.trim() : null,
+      apply_discount: discountApplied(),
+      items: [...cart.values()].map(({ product, quantity }) => ({
+        product_id: product.id,
+        quantity,
+      })),
+      payments: list,
+    };
+  }
+
+  function showSuccess(sale) {
+    $("success-code").textContent = sale.code;
+    $("success-total").textContent = `${formatAmount(sale.total)} ${sale.currency}`;
+    $("success-bs").textContent = `${formatAmount(sale.total_bs)} Bs`;
+    $("success-status").innerHTML = statusBadge(sale.status);
+    successModal.showModal();
+  }
+
+  function applyChannel() {
+    const online = selectedChannel() === "ONLINE";
+    deliveryFields.classList.toggle("hidden", !online);
+    if (!online) {
+      setFieldError(phoneInput, "");
+      setFieldError(addressInput, "");
+    }
+  }
+
+  function resetForm() {
+    cart.clear();
+    renderCart();
+    [nameInput, docInput, phoneInput, addressInput].forEach((el) => {
+      el.value = "";
+      setFieldError(el, "");
+    });
+    document.querySelector('input[name="channel"][value="PRESENCIAL"]').checked = true;
+    applyChannel();
+    discountCheck.checked = false;
+    payments = [newPayment()];
+    renderPayments();
+    paymentsError.textContent = "";
+    search.value = "";
+    recalc();
+    searchProducts(); // refresca el stock mostrado
+  }
+
+  submitBtn.addEventListener("click", async () => {
+    const body = buildBody();
+    if (!body) return;
+
+    const originalText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Registrando...";
+    try {
+      showSuccess(await apiFetch("/sales", { method: "POST", body }));
+    } catch (error) {
+      showToast(error.message, "error", 6000);
+      // Un 409 suele ser stock insuficiente: se refresca lo que se muestra
+      if (error.status === 409) searchProducts();
+    } finally {
+      submitBtn.textContent = originalText;
+      recalc();
+    }
+  });
+
+  // Al cerrar la ventana de éxito (cualquier forma) la pantalla queda lista para otra venta
+  successModal.addEventListener("close", resetForm);
+
+  // ---------- Eventos ----------
+
+  search.addEventListener("input", debounce(searchProducts, 300));
+  search.addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    await searchProducts();
+    if (results.length === 1) {
+      addToCart(results[0]);
+      search.value = "";
+      searchProducts();
+    }
+  });
+
+  resultsList.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-add]");
+    if (!button) return;
+    const product = results.find((p) => p.id === Number(button.dataset.add));
+    if (product) addToCart(product);
+  });
+
+  // Mientras se escribe la cantidad: solo si es válida, para no molestar
+  cartRows.addEventListener("input", (e) => {
+    const input = e.target.closest("[data-qty]");
+    if (!input) return;
+    const id = Number(input.dataset.qty);
+    const line = cart.get(id);
+    const value = Number(input.value);
+    if (Number.isInteger(value) && value >= 1 && value <= line.product.stock_quantity) {
+      line.quantity = value;
+      updateLineSubtotal(id);
+      recalc();
+    }
+  });
+
+  // Al salir del campo: se corrige lo que esté fuera de rango
+  cartRows.addEventListener("change", (e) => {
+    const input = e.target.closest("[data-qty]");
+    if (!input) return;
+    const id = Number(input.dataset.qty);
+    const line = cart.get(id);
+
+    let value = Math.floor(Number(input.value));
+    if (!Number.isFinite(value) || value < 1) value = 1;
+    if (value > line.product.stock_quantity) {
+      value = line.product.stock_quantity;
+      showToast(`Stock máximo disponible: ${value}`, "warning");
+    }
+    line.quantity = value;
+    input.value = value;
+    updateLineSubtotal(id);
+    recalc();
+  });
+
+  cartRows.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-remove]");
+    if (!button) return;
+    cart.delete(Number(button.dataset.remove));
+    renderCart();
+    recalc();
+  });
+
+  document
+    .querySelectorAll('input[name="channel"]')
+    .forEach((radio) => radio.addEventListener("change", applyChannel));
+  discountCheck.addEventListener("change", recalc);
+
+  // --- Filas de pago ---
+
+  addPaymentBtn.addEventListener("click", () => {
+    if (payments.length >= MAX_PAYMENTS) return;
+    const row = newPayment(nextUnusedMethod());
+    payments.push(row);
+    renderPayments();
+    focusAmount(row.id);
+  });
+
+  // Cambio de método: si la moneda elegida ya no se admite, se vuelve a la predeterminada
+  paymentRows.addEventListener("change", (e) => {
+    const select = e.target.closest("[data-pay-method]");
+    if (!select) return;
+    const row = payments.find((p) => p.id === Number(select.dataset.payMethod));
+    row.method = select.value;
+    if (!PAYMENT_CURRENCIES[row.method].includes(row.currency)) {
+      row.currency = PAYMENT_CURRENCIES[row.method][0];
+    }
+    paymentsError.textContent = "";
+    renderPayments();
+    focusAmount(row.id);
+  });
+
+  paymentRows.addEventListener("click", (e) => {
+    const currencyBtn = e.target.closest("[data-pay-currency]");
+    if (currencyBtn) {
+      const row = payments.find((p) => p.id === Number(currencyBtn.dataset.payCurrency));
+      row.currency = currencyBtn.dataset.value;
+      paymentsError.textContent = "";
+      renderPayments();
+      focusAmount(row.id);
+      return;
+    }
+
+    const removeBtn = e.target.closest("[data-pay-remove]");
+    if (removeBtn) {
+      payments = payments.filter((p) => p.id !== Number(removeBtn.dataset.payRemove));
+      if (!payments.length) payments = [newPayment()];
+      paymentsError.textContent = "";
+      renderPayments();
+      return;
+    }
+
+    const fillBtn = e.target.closest("[data-pay-fill]");
+    if (fillBtn) fillPayment(Number(fillBtn.dataset.payFill));
+  });
+
+  // Mientras se escribe el monto no se redibuja la fila (para no perder el foco)
+  paymentRows.addEventListener("input", (e) => {
+    const input = e.target.closest("[data-pay-amount]");
+    if (!input) return;
+    const row = payments.find((p) => p.id === Number(input.dataset.payAmount));
+    row.text = input.value;
+    paymentsError.textContent = "";
+    recalc();
+  });
+
+  // ---------- Arranque ----------
+
+  async function init() {
+    try {
+      config = await apiFetch("/config/inventory");
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+      return;
+    }
+
+    const cur = config.preferred_currency;
+    $("warning-currency").textContent = cur;
+    if (config.discount_enabled) {
+      discountLabel.textContent = `Aplicar descuento (${formatDecimals(config.discount_percent, 0, 2)} %)`;
+      discountRow.classList.remove("hidden");
+    }
+
+    payments = [newPayment()];
+    renderPayments();
+
+    onRates((rates) => {
+      allRates = rates;
+      rate = rates[cur]?.rate ?? null;
+      renderPayments(); // activa o desactiva los botones de moneda según haya tasa
+      recalc();
+    });
+    loadRates().catch((error) => showToast(error.message, "error", 3500));
+
+    recalc();
+    await searchProducts();
+  }
+
+  init();
+</script>

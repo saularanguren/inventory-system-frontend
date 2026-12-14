@@ -1,0 +1,13 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import SettingsForm from "../components/SettingsForm.astro";
+---
+
+<AppShell title="Configuración" allowedRoles={["ADMIN"]}>
+  <div class="mx-auto w-full max-w-2xl p-4 sm:p-8">
+    <h1 class="mb-6 text-2xl font-semibold tracking-tight text-palette-3">
+      Configuración
+    </h1>
+    <SettingsForm />
+  </div>
+</AppShell>

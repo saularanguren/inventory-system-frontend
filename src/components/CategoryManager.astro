@@ -1,0 +1,231 @@
+---
+import Button from "./Button.astro";
+import Field from "./Field.astro";
+import Modal from "./Modal.astro";
+import SearchInput from "./SearchInput.astro";
+
+const input =
+  "w-full rounded-lg border border-palette-3/30 bg-white px-3 text-sm text-basetext outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40";
+---
+
+<section class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-4">
+      <SearchInput id="category-search" placeholder="Buscar categoría..." />
+      <label class="flex cursor-pointer items-center gap-2 text-sm text-palette-3">
+        <input id="show-inactive" type="checkbox" class="h-4 w-4 accent-palette-1" />
+        Mostrar inactivas
+      </label>
+    </div>
+    <Button id="new-category">Nueva categoría</Button>
+  </div>
+
+  <div
+    class="overflow-x-auto rounded-2xl border border-palette-3/20 bg-white shadow-lg shadow-palette-1/10"
+  >
+    <table class="w-full text-left text-sm">
+      <thead class="bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70">
+        <tr>
+          <th class="px-4 py-3 font-medium">Nombre</th>
+          <th class="hidden px-4 py-3 font-medium sm:table-cell">Descripción</th>
+          <th class="px-4 py-3 font-medium">Estado</th>
+          <th class="px-4 py-3 text-right font-medium">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="category-rows"></tbody>
+    </table>
+  </div>
+  <p id="category-count" class="text-xs text-palette-3/60"></p>
+</section>
+
+<Modal id="category-modal" title="Nueva categoría">
+  <form id="category-form" novalidate class="space-y-4">
+    <Field id="category-name" label="Nombre">
+      <input
+        id="category-name"
+        type="text"
+        maxlength="100"
+        autocomplete="off"
+        autofocus
+        class={`h-11 ${input}`}
+      />
+    </Field>
+    <Field id="category-description" label="Descripción (opcional)">
+      <textarea
+        id="category-description"
+        rows="3"
+        maxlength="255"
+        class={`py-2 ${input}`}></textarea>
+    </Field>
+    <div class="flex justify-end gap-3 pt-2">
+      <Button variant="secondary" data-modal-close>Cancelar</Button>
+      <Button type="submit" id="category-submit">Guardar</Button>
+    </div>
+  </form>
+</Modal>
+
+<script>
+  import { apiFetch } from "../lib/api.js";
+  import { showToast } from "../lib/toast.js";
+  import { confirmAction } from "../lib/confirm.js";
+  import { debounce, escapeHtml } from "../lib/format.js";
+  import {
+    BADGE,
+    BADGE_ACTIVE,
+    BADGE_INACTIVE,
+    BTN_LINK,
+    setFieldError,
+  } from "../lib/ui.js";
+
+  const rows = document.getElementById("category-rows");
+  const search = document.getElementById("category-search");
+  const showInactive = document.getElementById("show-inactive");
+  const count = document.getElementById("category-count");
+  const modal = document.getElementById("category-modal");
+  const modalTitle = modal.querySelector("[data-modal-title]");
+  const form = document.getElementById("category-form");
+  const nameInput = document.getElementById("category-name");
+  const descInput = document.getElementById("category-description");
+  const submitBtn = document.getElementById("category-submit");
+
+  let categories = [];
+  let editingId = null; // null = creando una categoría nueva
+  let requestId = 0;
+
+  async function load() {
+    const current = ++requestId;
+    const params = new URLSearchParams();
+    if (search.value.trim()) params.set("q", search.value.trim());
+    if (showInactive.checked) params.set("include_inactive", "true");
+
+    try {
+      const data = await apiFetch(`/categories?${params}`);
+      if (current !== requestId) return; // ya se pidió algo más reciente
+      categories = data;
+      render();
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    }
+  }
+
+  function rowHtml(c) {
+    const status = c.is_active
+      ? `<span class="${BADGE} ${BADGE_ACTIVE}">Activa</span>`
+      : `<span class="${BADGE} ${BADGE_INACTIVE}">Inactiva</span>`;
+    const toggle = c.is_active
+      ? `<button type="button" data-action="deactivate" data-id="${c.id}" class="${BTN_LINK}">Desactivar</button>`
+      : `<button type="button" data-action="reactivate" data-id="${c.id}" class="${BTN_LINK}">Reactivar</button>`;
+    const remove = `<button type="button" data-action="delete" data-id="${c.id}" class="${BTN_LINK} hover:text-[#b84a5a]">Eliminar</button>`;
+
+    return `
+      <tr class="border-t border-palette-3/10 transition-colors hover:bg-palette-1/5">
+        <td class="px-4 py-3 font-medium text-palette-3">${escapeHtml(c.name)}</td>
+        <td class="hidden px-4 py-3 text-palette-3/70 sm:table-cell">${escapeHtml(c.description ?? "—")}</td>
+        <td class="px-4 py-3">${status}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-right">
+          <button type="button" data-action="edit" data-id="${c.id}" class="${BTN_LINK}">Editar</button>
+          ${toggle}
+          ${remove}
+        </td>
+      </tr>`;
+  }
+
+  function render() {
+    rows.innerHTML = categories.length
+      ? categories.map(rowHtml).join("")
+      : `<tr><td colspan="4" class="px-4 py-10 text-center text-sm text-palette-3/60">No se encontraron categorías.</td></tr>`;
+    count.textContent = `${categories.length} categoría(s)`;
+  }
+
+  function openForm(category = null) {
+    editingId = category?.id ?? null;
+    modalTitle.textContent = category ? "Editar categoría" : "Nueva categoría";
+    nameInput.value = category?.name ?? "";
+    descInput.value = category?.description ?? "";
+    setFieldError(nameInput, "");
+    modal.showModal();
+  }
+
+  // Un solo "oyente" en la tabla atiende los botones de todas las filas
+  rows.addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-action]");
+    if (!button) return;
+    const category = categories.find((c) => c.id === Number(button.dataset.id));
+    if (!category) return;
+
+    try {
+      if (button.dataset.action === "edit") {
+        openForm(category);
+      } else if (button.dataset.action === "deactivate") {
+        const ok = await confirmAction({
+          title: "Desactivar categoría",
+          message: `"${category.name}" dejará de poder elegirse en productos nuevos. Podrás reactivarla cuando quieras.`,
+          confirmText: "Desactivar",
+        });
+        if (!ok) return;
+        await apiFetch(`/categories/${category.id}`, {
+          method: "PATCH",
+          body: { is_active: false },
+        });
+        showToast("Categoría desactivada", "success");
+        await load();
+      } else if (button.dataset.action === "reactivate") {
+        await apiFetch(`/categories/${category.id}`, {
+          method: "PATCH",
+          body: { is_active: true },
+        });
+        showToast("Categoría reactivada", "success");
+        await load();
+      } else if (button.dataset.action === "delete") {
+        const ok = await confirmAction({
+          title: "Eliminar categoría",
+          message: `"${category.name}" se eliminará de forma permanente. Esta acción no se puede deshacer.`,
+          confirmText: "Eliminar",
+        });
+        if (!ok) return;
+        await apiFetch(`/categories/${category.id}`, { method: "DELETE" });
+        showToast("Categoría eliminada", "success");
+        await load();
+      }
+    } catch (error) {
+      // 5 s: el mensaje del 409 es largo
+      showToast(error.message, "error", 8000);
+    }
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = nameInput.value.trim();
+    if (name.length < 2) {
+      setFieldError(nameInput, "El nombre debe tener al menos 2 caracteres");
+      return;
+    }
+    setFieldError(nameInput, "");
+
+    const body = { name, description: descInput.value.trim() || null };
+    const creating = editingId === null;
+    submitBtn.disabled = true;
+
+    try {
+      if (creating) {
+        await apiFetch("/categories", { method: "POST", body });
+      } else {
+        await apiFetch(`/categories/${editingId}`, { method: "PATCH", body });
+      }
+      modal.close();
+      showToast(creating ? "Categoría creada" : "Categoría actualizada", "success");
+      await load();
+    } catch (error) {
+      if (error.status === 409) setFieldError(nameInput, error.message);
+      else showToast(error.message, "error", 3500);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("new-category").addEventListener("click", () => openForm());
+  search.addEventListener("input", debounce(load, 300));
+  showInactive.addEventListener("change", load);
+
+  load();
+</script>

@@ -1,0 +1,16 @@
+---
+interface Props {
+  id: string; // id del control que va dentro
+  label: string;
+  hint?: string;
+}
+
+const { id, label, hint } = Astro.props;
+---
+
+<div class="space-y-1.5">
+  <label for={id} class="text-sm font-medium text-palette-3">{label}</label>
+  <slot />
+  {hint && <p class="text-xs text-palette-3/60">{hint}</p>}
+  <p id={`${id}-error`} role="alert" class="min-h-[1rem] text-xs text-[#b84a5a]"></p>
+</div>

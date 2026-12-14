@@ -14,4 +14,10 @@ export function fillUserFields(user) {
         const value = values[el.dataset.user];
         if (value !== undefined) el.textContent = value;
     });
+
+    // Muestra solo los elementos permitidos para el rol (data-visible-for="ADMIN" o "ADMIN,EMPLOYEE")
+    document.querySelectorAll("[data-visible-for]").forEach((el) => {
+        const allowed = el.dataset.visibleFor.split(",");
+        el.classList.toggle("hidden", !allowed.includes(user.role));
+    });
 }

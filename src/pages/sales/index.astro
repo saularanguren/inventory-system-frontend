@@ -1,0 +1,16 @@
+---
+import AppShell from "../../layouts/AppShell.astro";
+import SaleManager from "../../components/SaleManager.astro";
+---
+
+<AppShell title="Ventas">
+  <div class="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-palette-3">Ventas</h1>
+      <p class="mt-1 text-sm text-palette-2">
+        Consulta las ventas, actualiza su estado y revisa su historial.
+      </p>
+    </div>
+    <SaleManager />
+  </div>
+</AppShell>

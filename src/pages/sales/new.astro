@@ -1,0 +1,21 @@
+---
+import AppShell from "../../layouts/AppShell.astro";
+import SaleForm from "../../components/SaleForm.astro";
+---
+
+<AppShell title="Nueva venta">
+  <div class="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-palette-3">Nueva venta</h1>
+        <p class="mt-1 text-sm text-palette-2">
+          Agrega los productos, elige el canal y registra el pago.
+        </p>
+      </div>
+      <a href="/sales" class="text-sm font-medium text-palette-2 hover:text-palette-3">
+        ← Volver a ventas
+      </a>
+    </div>
+    <SaleForm />
+  </div>
+</AppShell>

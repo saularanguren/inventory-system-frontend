@@ -1,0 +1,83 @@
+---
+import StatCard from "./StatCard.astro";
+---
+
+<!-- Valor del inventario: oculto hasta saber que el usuario es ADMIN -->
+<section id="value-section" class="hidden space-y-3">
+  <div class="flex flex-wrap items-end justify-between gap-2">
+    <h2 class="text-lg font-semibold text-palette-3">Valor total del inventario</h2>
+    <p id="rates-caption" class="text-xs text-palette-3/60"></p>
+  </div>
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <StatCard label="Dólares" stat="usd" unit="USD" />
+    <StatCard label="Euros" stat="eur" unit="EUR" />
+    <StatCard label="Binance" stat="usdt" unit="USDT" />
+    <StatCard label="Bolívares" stat="bs" unit="Bs" />
+  </div>
+</section>
+
+<section class="space-y-3">
+  <h2 class="text-lg font-semibold text-palette-3">Productos</h2>
+  <div class="grid gap-4 sm:grid-cols-2">
+    <StatCard label="Productos activos" stat="active" />
+    <StatCard
+      label="Productos en stock bajo"
+      stat="low"
+      hint="Con stock igual o menor a su mínimo"
+    />
+  </div>
+</section>
+
+<script>
+  import { apiFetch } from "../lib/api.js";
+  import { showToast } from "../lib/toast.js";
+  import { formatAmount, formatInt, formatDateTime } from "../lib/format.js";
+
+  const BADGE = "rounded-full px-2 py-0.5 text-[11px] font-semibold";
+  const BASE_STYLE = "bg-palette-1/20 text-palette-3";
+  const WARN_STYLE = "bg-[#b8862f]/15 text-[#b8862f]";
+
+  function setStat(key, text) {
+    document
+      .querySelectorAll(`[data-stat="${key}"]`)
+      .forEach((el) => (el.textContent = text));
+  }
+
+  function setBadge(key, text, style) {
+    document.querySelectorAll(`[data-badge="${key}"]`).forEach((el) => {
+      el.textContent = text;
+      el.className = `${BADGE} ${style}`;
+    });
+  }
+
+  function render(summary) {
+    setStat("active", formatInt(summary.active_products));
+    setStat("low", formatInt(summary.low_stock_products));
+    if (summary.low_stock_products > 0) {
+      setBadge("low", "Requiere atención", WARN_STYLE);
+    }
+
+    const value = summary.inventory_value;
+    if (!value) return; // un empleado no recibe esta parte: la sección queda oculta
+
+    for (const key of ["usd", "eur", "usdt", "bs"]) {
+      setStat(key, formatAmount(value[key]));
+    }
+    setBadge(value.base_currency.toLowerCase(), "Moneda base", BASE_STYLE);
+
+    document.getElementById("rates-caption").textContent = summary.rates_updated_at
+      ? `Tasas del ${formatDateTime(summary.rates_updated_at)}`
+      : "Aún no hay tasas guardadas";
+    document.getElementById("value-section").classList.remove("hidden");
+  }
+
+  async function load() {
+    try {
+      render(await apiFetch("/dashboard/summary"));
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    }
+  }
+
+  load();
+</script>

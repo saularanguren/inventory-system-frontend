@@ -1,0 +1,500 @@
+---
+import Button from "./Button.astro";
+import Modal from "./Modal.astro";
+import SearchInput from "./SearchInput.astro";
+
+const control =
+  "h-11 w-full rounded-lg border border-palette-3/30 bg-white px-3 text-sm text-basetext outline-none transition-all focus:border-palette-1 focus:ring-2 focus:ring-palette-1/40";
+const label = "text-xs font-medium text-palette-3/60";
+---
+
+<section class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <SearchInput id="sale-search" placeholder="Código, cliente o cédula..." />
+    <a
+      href="/sales/new"
+      class="inline-flex h-11 items-center rounded-lg bg-gradient-to-r from-palette-1 to-palette-2 px-5 text-sm font-medium text-white shadow-lg shadow-palette-1/10 transition-all hover:from-palette-2 hover:to-palette-3 active:scale-[0.99]"
+    >
+      Nueva venta
+    </a>
+  </div>
+
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <label class="space-y-1">
+      <span class={label}>Estado</span>
+      <select id="status-filter" class={control}>
+        <option value="">Todos</option>
+        <option value="EN_ALMACEN">En almacén</option>
+        <option value="EN_CAMINO">En camino</option>
+        <option value="ENTREGADO">Entregado</option>
+      </select>
+    </label>
+    <label class="space-y-1">
+      <span class={label}>Canal</span>
+      <select id="channel-filter" class={control}>
+        <option value="">Todos</option>
+        <option value="PRESENCIAL">Presencial</option>
+        <option value="ONLINE">Online</option>
+      </select>
+    </label>
+    <label class="space-y-1">
+      <span class={label}>Desde</span>
+      <input id="date-from" type="date" class={control} />
+    </label>
+    <label class="space-y-1">
+      <span class={label}>Hasta</span>
+      <input id="date-to" type="date" class={control} />
+    </label>
+    <Button variant="secondary" id="clear-filters" class="self-end">Limpiar filtros</Button>
+  </div>
+
+  <div
+    class="overflow-x-auto rounded-2xl border border-palette-3/20 bg-white shadow-lg shadow-palette-1/10"
+  >
+    <table class="w-full text-left text-sm">
+      <thead class="bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70">
+        <tr>
+          <th class="px-4 py-3 font-medium">Código</th>
+          <th class="hidden px-4 py-3 font-medium md:table-cell">Fecha</th>
+          <th class="hidden px-4 py-3 font-medium lg:table-cell">Canal</th>
+          <th class="hidden px-4 py-3 font-medium sm:table-cell">Cliente</th>
+          <th class="px-4 py-3 font-medium">Estado</th>
+          <th class="px-4 py-3 font-medium">Total</th>
+          <th class="hidden px-4 py-3 font-medium lg:table-cell">Vendedor</th>
+          <th class="px-4 py-3 text-right font-medium">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="sale-rows"></tbody>
+    </table>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p id="sale-count" class="text-xs text-palette-3/60"></p>
+    <div class="flex items-center gap-3">
+      <Button variant="secondary" size="sm" id="prev-page">Anterior</Button>
+      <span id="page-info" class="text-sm text-palette-3"></span>
+      <Button variant="secondary" size="sm" id="next-page">Siguiente</Button>
+    </div>
+  </div>
+</section>
+
+<Modal id="sale-detail-modal" title="Detalle de la venta" wide>
+  <div id="sale-detail-body" class="space-y-5"></div>
+</Modal>
+
+<Modal id="sale-delete-modal" title="Eliminar venta">
+  <div class="space-y-4">
+    <p id="delete-message" class="text-sm text-palette-3/80"></p>
+    <label
+      class="flex cursor-pointer items-start gap-3 rounded-lg border border-palette-3/20 p-3"
+    >
+      <input id="restock-check" type="checkbox" class="mt-0.5 h-4 w-4 accent-palette-1" />
+      <span class="text-sm text-palette-3">
+        <span class="font-medium">Devolver los productos al inventario</span>
+        <span id="restock-hint" class="mt-0.5 block text-xs text-palette-3/60"></span>
+      </span>
+    </label>
+    <div class="flex justify-end gap-3 pt-2">
+      <Button variant="secondary" data-modal-close>Cancelar</Button>
+      <Button variant="danger" id="confirm-delete">Eliminar definitivamente</Button>
+    </div>
+  </div>
+</Modal>
+
+<script>
+  import { apiFetch } from "../lib/api.js";
+  import { fetchCurrentUser, getCachedUser } from "../lib/auth.js";
+  import { showToast } from "../lib/toast.js";
+  import {
+    debounce,
+    escapeHtml,
+    formatAmount,
+    formatDateTime,
+    formatDecimals,
+    formatInt,
+  } from "../lib/format.js";
+  import { BTN_DANGER_OUTLINE, BTN_LINK, BTN_PRIMARY, CONTROL } from "../lib/ui.js";
+  import {
+    CHANNEL_LABELS,
+    METHOD_LABELS,
+    STATUS_LABELS,
+    STATUS_ORDER,
+    statusBadge,
+    CURRENCY_LABELS
+  } from "../lib/labels.js";
+
+  const PAGE_SIZE = 10;
+
+  const $ = (id) => document.getElementById(id);
+  const rows = $("sale-rows");
+  const search = $("sale-search");
+  const statusFilter = $("status-filter");
+  const channelFilter = $("channel-filter");
+  const dateFrom = $("date-from");
+  const dateTo = $("date-to");
+  const count = $("sale-count");
+  const pageInfo = $("page-info");
+  const prevBtn = $("prev-page");
+  const nextBtn = $("next-page");
+  const detailModal = $("sale-detail-modal");
+  const detailTitle = detailModal.querySelector("[data-modal-title]");
+  const detailBody = $("sale-detail-body");
+  const deleteModal = $("sale-delete-modal");
+  const deleteMessage = $("delete-message");
+  const restockCheck = $("restock-check");
+  const restockHint = $("restock-hint");
+  const confirmDelete = $("confirm-delete");
+
+  let isAdmin = false;
+  let sales = [];
+  let current = null; // la venta que se está viendo en el detalle
+  let page = 1;
+  let requestId = 0;
+
+  // ---------- Listado ----------
+
+  async function load() {
+    const request = ++requestId;
+    const params = new URLSearchParams({ page, page_size: PAGE_SIZE });
+    const filters = {
+      q: search.value.trim(),
+      status: statusFilter.value,
+      channel: channelFilter.value,
+      date_from: dateFrom.value,
+      date_to: dateTo.value,
+    };
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params.set(key, value);
+    }
+
+    try {
+      const data = await apiFetch(`/sales?${params}`);
+      if (request !== requestId) return; // llegó una respuesta más nueva
+
+      const totalPages = Math.max(1, Math.ceil(data.total / data.page_size));
+      if (page > totalPages) {
+        page = totalPages; // por ejemplo, tras eliminar la última venta de la página
+        return load();
+      }
+      sales = data.items;
+      render(data, totalPages);
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    }
+  }
+
+  function rowHtml(s) {
+    const customer = s.customer_name || s.customer_document;
+    const customerCell = customer
+      ? `<p class="text-palette-3">${escapeHtml(customer)}</p>${
+          s.customer_name && s.customer_document
+            ? `<p class="text-xs text-palette-3/60">${escapeHtml(s.customer_document)}</p>`
+            : ""
+        }`
+      : `<span class="text-palette-3/40">—</span>`;
+
+    return `
+      <tr class="border-t border-palette-3/10 transition-colors hover:bg-palette-1/5">
+        <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-palette-3/70">${escapeHtml(s.code)}</td>
+        <td class="hidden whitespace-nowrap px-4 py-3 text-palette-3/70 md:table-cell">${formatDateTime(s.created_at)}</td>
+        <td class="hidden px-4 py-3 text-palette-3/70 lg:table-cell">${CHANNEL_LABELS[s.channel]}</td>
+        <td class="hidden px-4 py-3 sm:table-cell">${customerCell}</td>
+        <td class="px-4 py-3">${statusBadge(s.status)}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-palette-3">
+          ${formatAmount(s.total)} <span class="text-xs text-palette-3/60">${escapeHtml(s.currency)}</span>
+          <p class="text-xs text-palette-3/60">${formatAmount(s.total_bs)} Bs</p>
+        </td>
+        <td class="hidden px-4 py-3 text-palette-3/70 lg:table-cell">${escapeHtml(s.seller_name)}</td>
+        <td class="px-4 py-3 text-right">
+          <button type="button" data-action="view" data-id="${s.id}" class="${BTN_LINK}">Ver</button>
+        </td>
+      </tr>`;
+  }
+
+  function render(data, totalPages) {
+    rows.innerHTML = sales.length
+      ? sales.map(rowHtml).join("")
+      : `<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-palette-3/60">No se encontraron ventas.</td></tr>`;
+    count.textContent = `${formatInt(data.total)} venta(s)`;
+    pageInfo.textContent = `Página ${data.page} de ${totalPages}`;
+    prevBtn.disabled = data.page <= 1;
+    nextBtn.disabled = data.page >= totalPages;
+  }
+
+  // ---------- Detalle ----------
+
+  function infoItem(label, value) {
+    if (!value) return "";
+    return `<div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-palette-3/60">${label}</dt>
+      <dd class="mt-0.5 text-sm text-palette-3">${escapeHtml(value)}</dd>
+    </div>`;
+  }
+
+  function totalLine(label, value, strong = false) {
+    const style = strong
+      ? "border-t border-palette-3/20 pt-2 text-base font-semibold"
+      : "text-sm";
+    return `<div class="flex justify-between gap-4 ${style} text-palette-3">
+      <span>${label}</span><span class="whitespace-nowrap">${value}</span>
+    </div>`;
+  }
+
+  function detailHtml(s) {
+    const cur = escapeHtml(s.currency);
+
+    const items = s.items
+      .map(
+        (i) => `
+        <tr class="border-t border-palette-3/10">
+          <td class="px-3 py-2">
+            <p class="font-medium text-palette-3">${escapeHtml(i.product_name)}</p>
+            <p class="font-mono text-[11px] text-palette-3/60">${escapeHtml(i.product_sku)}${
+              i.product_id === null ? " · producto eliminado" : ""
+            }</p>
+          </td>
+          <td class="px-3 py-2 text-right">${formatInt(i.quantity)}</td>
+          <td class="whitespace-nowrap px-3 py-2 text-right">${formatAmount(i.unit_price)}</td>
+          <td class="whitespace-nowrap px-3 py-2 text-right">${formatAmount(i.subtotal)}</td>
+        </tr>`,
+      )
+      .join("");
+
+    const payments = s.payments
+      .map((p) => {
+        const label = CURRENCY_LABELS[p.currency];
+        const bsNote =
+          p.currency === "BS"
+            ? ""
+            : ` <span class="text-xs text-palette-3/60">(${formatAmount(p.amount_bs)} Bs)</span>`;
+        return `
+        <li class="flex justify-between gap-4 text-sm text-palette-3">
+          <span>${METHOD_LABELS[p.method]} <span class="text-xs text-palette-3/60">· ${label}</span></span>
+          <span class="whitespace-nowrap">${formatAmount(p.amount)} ${label}${bsNote}</span>
+        </li>`;
+      })
+      .join("");
+
+    const history = s.history
+      .map((h) => {
+        const change = h.previous_status
+          ? `${STATUS_LABELS[h.previous_status]} → ${STATUS_LABELS[h.new_status]}`
+          : `Registrada como ${STATUS_LABELS[h.new_status]}`;
+        return `
+        <li class="border-l-2 border-palette-1/40 pl-3">
+          <p class="text-sm font-medium text-palette-3">${change}</p>
+          <p class="text-xs text-palette-3/60">${escapeHtml(h.changed_by_name)} · ${formatDateTime(h.created_at)}</p>
+          ${h.note ? `<p class="mt-0.5 text-xs text-palette-3/80">${escapeHtml(h.note)}</p>` : ""}
+        </li>`;
+      })
+      .join("");
+
+    const next = STATUS_ORDER.slice(STATUS_ORDER.indexOf(s.status) + 1);
+    const statusForm = next.length
+      ? `<div class="space-y-3 rounded-xl border border-palette-3/20 p-4">
+          <p class="text-sm font-medium text-palette-3">Cambiar estado</p>
+          <div class="grid gap-3 sm:grid-cols-[12rem_1fr]">
+            <select id="next-status" aria-label="Nuevo estado" class="${CONTROL}">
+              ${next.map((st) => `<option value="${st}">${STATUS_LABELS[st]}</option>`).join("")}
+            </select>
+            <input id="status-note" type="text" maxlength="255" placeholder="Nota (opcional)" aria-label="Nota" class="${CONTROL}" />
+          </div>
+          <div class="flex justify-end">
+            <button type="button" data-action="update-status" class="${BTN_PRIMARY}">Actualizar estado</button>
+          </div>
+        </div>`
+      : `<p class="text-xs text-palette-3/60">Esta venta ya está en su estado final.</p>`;
+
+    const deleteButton = isAdmin
+      ? `<div class="flex justify-end">
+          <button type="button" data-action="open-delete" class="${BTN_DANGER_OUTLINE}">Eliminar venta</button>
+        </div>`
+      : "";
+
+    return `
+      <div class="flex flex-wrap items-center gap-2">
+        ${statusBadge(s.status)}
+        <span class="text-sm text-palette-3/70">${CHANNEL_LABELS[s.channel]}</span>
+      </div>
+
+      <dl class="grid gap-4 sm:grid-cols-2">
+        ${infoItem("Fecha", formatDateTime(s.created_at))}
+        ${infoItem("Vendedor", s.seller_name)}
+        ${infoItem("Cliente", s.customer_name)}
+        ${infoItem("Cédula", s.customer_document)}
+        ${infoItem("Teléfono", s.customer_phone)}
+        ${infoItem("Dirección de entrega", s.delivery_address)}
+      </dl>
+
+      <div class="overflow-x-auto rounded-xl border border-palette-3/20">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70">
+            <tr>
+              <th class="px-3 py-2 font-medium">Producto</th>
+              <th class="px-3 py-2 text-right font-medium">Cant.</th>
+              <th class="px-3 py-2 text-right font-medium">Precio</th>
+              <th class="px-3 py-2 text-right font-medium">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>${items}</tbody>
+        </table>
+      </div>
+
+      <div class="space-y-1.5">
+        ${totalLine("Subtotal", `${formatAmount(s.subtotal)} ${cur}`)}
+        ${
+          Number(s.discount_amount) > 0
+            ? totalLine(
+                `Descuento (${formatDecimals(s.discount_percent, 0, 2)} %)`,
+                `− ${formatAmount(s.discount_amount)} ${cur}`,
+              )
+            : ""
+        }
+        ${totalLine(`IVA (${formatDecimals(s.tax_rate, 0, 2)} %)`, `${formatAmount(s.tax)} ${cur}`)}
+        ${totalLine("Total", `${formatAmount(s.total)} ${cur}`, true)}
+        ${totalLine("Total en bolívares", `${formatAmount(s.total_bs)} Bs`)}
+        <p class="text-xs text-palette-3/60">Tasa usada: 1 ${cur} = ${formatDecimals(s.exchange_rate, 2, 2)} Bs</p>
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-sm font-semibold text-palette-3">Pagos</h3>
+        <ul class="space-y-1">${payments}</ul>
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-sm font-semibold text-palette-3">Historial</h3>
+        <ol class="space-y-3">${history}</ol>
+      </div>
+
+      ${statusForm}
+      ${deleteButton}`;
+  }
+
+  function showDetail(sale) {
+    current = sale;
+    detailTitle.textContent = `Venta ${sale.code}`;
+    detailBody.innerHTML = detailHtml(sale);
+  }
+
+  async function openDetail(id) {
+    try {
+      showDetail(await apiFetch(`/sales/${id}`));
+      if (!detailModal.open) detailModal.showModal();
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    }
+  }
+
+  async function updateStatus() {
+    const select = detailBody.querySelector("#next-status");
+    const note = detailBody.querySelector("#status-note").value.trim();
+    const button = detailBody.querySelector('[data-action="update-status"]');
+    button.disabled = true;
+
+    try {
+      const sale = await apiFetch(`/sales/${current.id}/status`, {
+        method: "PATCH",
+        body: { status: select.value, note: note || null },
+      });
+      showDetail(sale);
+      showToast(`Estado actualizado: ${STATUS_LABELS[sale.status]}`, "success");
+      await load();
+    } catch (error) {
+      showToast(error.message, "error", 4000);
+      button.disabled = false;
+    }
+  }
+
+  // ---------- Eliminar ----------
+
+  function openDelete() {
+    deleteMessage.textContent = `Se eliminará la venta ${current.code} (${formatAmount(current.total)} ${current.currency}) junto con sus productos, pagos e historial. Esta acción no se puede deshacer.`;
+
+    // Si la mercancía sigue en el almacén, lo normal es devolverla al inventario
+    const inWarehouse = current.status === "EN_ALMACEN";
+    restockCheck.checked = inWarehouse;
+    restockHint.textContent = inWarehouse
+      ? "La mercancía sigue en el almacén, por eso se recomienda devolverla."
+      : "La mercancía ya salió del almacén: marca la casilla solo si fue devuelta.";
+
+    detailModal.close();
+    deleteModal.showModal();
+  }
+
+  confirmDelete.addEventListener("click", async () => {
+    confirmDelete.disabled = true;
+    try {
+      const result = await apiFetch(
+        `/sales/${current.id}?restock=${restockCheck.checked}`,
+        { method: "DELETE" },
+      );
+      deleteModal.close();
+
+      let message = `Venta ${result.code} eliminada`;
+      if (result.restocked_units > 0) {
+        message += `. Se devolvieron ${formatInt(result.restocked_units)} unidad(es) al inventario`;
+      }
+      if (result.skipped_items > 0) {
+        message += ` (${result.skipped_items} ítem(s) sin producto no se pudieron devolver)`;
+      }
+      showToast(message, "success", 4500);
+      await load();
+    } catch (error) {
+      showToast(error.message, "error", 4000);
+    } finally {
+      confirmDelete.disabled = false;
+    }
+  });
+
+  // ---------- Eventos ----------
+
+  rows.addEventListener("click", (e) => {
+    const button = e.target.closest('[data-action="view"]');
+    if (button) openDetail(Number(button.dataset.id));
+  });
+
+  detailBody.addEventListener("click", (e) => {
+    const action = e.target.closest("[data-action]")?.dataset.action;
+    if (action === "update-status") updateStatus();
+    else if (action === "open-delete") openDelete();
+  });
+
+  function reloadFromFirstPage() {
+    if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
+      showToast("La fecha «Desde» no puede ser posterior a «Hasta»", "error", 3500);
+      return;
+    }
+    page = 1;
+    load();
+  }
+
+  search.addEventListener("input", debounce(reloadFromFirstPage, 300));
+  [statusFilter, channelFilter, dateFrom, dateTo].forEach((el) =>
+    el.addEventListener("change", reloadFromFirstPage),
+  );
+  $("clear-filters").addEventListener("click", () => {
+    search.value = "";
+    [statusFilter, channelFilter, dateFrom, dateTo].forEach((el) => (el.value = ""));
+    page = 1;
+    load();
+  });
+  prevBtn.addEventListener("click", () => {
+    page -= 1;
+    load();
+  });
+  nextBtn.addEventListener("click", () => {
+    page += 1;
+    load();
+  });
+
+  // ---------- Arranque ----------
+
+  async function init() {
+    const user = getCachedUser() ?? (await fetchCurrentUser());
+    if (!user) return; // ProtectedContent ya se encarga de redirigir
+    isAdmin = user.role === "ADMIN";
+    await load();
+  }
+
+  init();
+</script>

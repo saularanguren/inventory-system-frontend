@@ -1,0 +1,83 @@
+---
+import Button from "./Button.astro";
+import RateCard from "./RateCard.astro";
+---
+
+<section class="space-y-4">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold text-palette-3">Tasas de cambio</h2>
+      <p class="mt-1 text-xs text-palette-3/60">
+        Se actualizan solas (BCV cada 10 minutos, Binance cada 1 minuto). Puedes forzar
+        una actualización presionando el botón.
+      </p>
+    </div>
+    <Button id="refresh-rates">Actualizar tasas</Button>
+  </div>
+
+  <div class="grid gap-4 sm:grid-cols-3">
+    <RateCard label="Dólar" currency="USD" />
+    <RateCard label="Euro" currency="EUR" />
+    <RateCard label="USDT" currency="USDT" />
+  </div>
+</section>
+
+<script>
+  import { loadRates, onRates, refreshRates } from "../lib/rates.js";
+  import { showToast } from "../lib/toast.js";
+  import { formatDateTime, formatDecimals } from "../lib/format.js";
+
+  const SOURCES = {
+    bcv: "BCV",
+    "bcv-ultimo": "BCV · Tasa del siguiente día hábil",
+    binance: "Binance P2P",
+  };
+  const refreshBtn = document.getElementById("refresh-rates");
+
+  onRates((rates) => {
+    for (const currency of ["USD", "EUR", "USDT"]) {
+      const data = rates[currency];
+      const set = (attr, text) =>
+        document
+          .querySelectorAll(`[data-rate-${attr}="${currency}"]`)
+          .forEach((el) => (el.textContent = text));
+
+      set("value", data ? formatDecimals(data.rate, 2, 2) : "—");
+      set("source", data ? (SOURCES[data.source] ?? data.source) : "");
+      set("time", data ? formatDateTime(data.fetchedAt) : "Sin datos");
+    }
+  });
+
+  // Convierte el resultado por moneda en un mensaje para el usuario
+  function summarize(results) {
+    const entries = Object.entries(results);
+    const failed = entries.filter(([, s]) => s === "error").map(([c]) => c);
+    const updated = entries.filter(([, s]) => s === "ok").map(([c]) => c);
+
+    if (failed.length) {
+      return [
+        `No se pudo actualizar: ${failed.join(", ")}. Se mantiene la última tasa guardada.`,
+        "error",
+      ];
+    }
+    if (updated.length) return [`Tasas actualizadas: ${updated.join(", ")}`, "success"];
+    return ["Las tasas ya están al día", "info"];
+  }
+
+  refreshBtn.addEventListener("click", async () => {
+    const originalText = refreshBtn.textContent;
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = "Actualizando...";
+    try {
+      const [message, type] = summarize(await refreshRates());
+      showToast(message, type, 3500);
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    } finally {
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = originalText;
+    }
+  });
+
+  loadRates().catch((error) => showToast(error.message, "error", 3500));
+</script>

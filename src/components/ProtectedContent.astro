@@ -16,8 +16,8 @@ const { allowedRoles } = Astro.props;
   <div id="access-denied" class="hidden min-h-screen flex flex-col items-center justify-center p-4 text-center">
     <h1 class="text-2xl font-bold text-[#b84a5a] mb-2">Acceso Denegado</h1>
     <p class="text-palette-2 mb-6">No tienes los permisos necesarios para ver esta página.</p>
-    <a href="/login" class="px-4 py-2 bg-palette-1 text-white rounded-lg hover:opacity-90 transition">
-      Volver al Login
+    <a href="/dashboard" class="px-4 py-2 bg-palette-1 text-white rounded-lg hover:opacity-90 transition">
+      Volver al Inicio
     </a>
   </div>
 
@@ -27,8 +27,35 @@ const { allowedRoles } = Astro.props;
   </div>
 </div>
 
+<!-- Se ejecuta de inmediato, antes del primer pintado: evita el parpadeo.
+     Los nombres "auth_token", "auth_user" y la ruta "/" deben coincidir con auth.js -->
+<script is:inline>
+  (function () {
+    var checker = document.getElementById("auth-checker");
+    if (!checker) return;
+
+    // Sin token no hay nada que verificar: directo al login
+    if (!localStorage.getItem("auth_token")) {
+      window.location.replace("/");
+      return;
+    }
+
+    var user = null;
+    try {
+      user = JSON.parse(sessionStorage.getItem("auth_user"));
+    } catch (e) {}
+    if (!user) return; // sin sesión recordada: se queda "Verificando..." hasta que responda la API
+
+    var allowed = JSON.parse(checker.dataset.roles || "[]");
+    checker.querySelector("#loading").classList.add("hidden");
+    checker
+      .querySelector(allowed.includes(user.role) ? "#protected-content" : "#access-denied")
+      .classList.remove("hidden");
+  })();
+</script>
+
 <script>
-  import { fetchCurrentUser, LOGIN_PATH } from "../lib/auth.js";
+  import { fetchCurrentUser, getCachedUser, LOGIN_PATH } from "../lib/auth.js";
   import { fillUserFields } from "../lib/user-fields.js";
 
   async function guard() {
@@ -37,9 +64,14 @@ const { allowedRoles } = Astro.props;
 
     const allowed = JSON.parse(checker.dataset.roles || "[]");
     const loading = checker.querySelector("#loading");
-    const denied = checker.querySelector("#access-denied");
+    const denied  = checker.querySelector("#access-denied");
     const content = checker.querySelector("#protected-content");
 
+    // Con sesión recordada, los datos del usuario se rellenan sin esperar a la red
+    const cached = getCachedUser();
+    if (cached) fillUserFields(cached);
+
+    // La verificación real: lo que diga la API manda sobre lo recordado
     const user = await fetchCurrentUser();
     loading?.classList.add("hidden");
 
@@ -47,11 +79,13 @@ const { allowedRoles } = Astro.props;
       window.location.href = LOGIN_PATH;
     } else if (allowed.includes(user.role)) {
       fillUserFields(user);
+      denied?.classList.add("hidden");
       content?.classList.remove("hidden");
     } else {
+      content?.classList.add("hidden");
       denied?.classList.remove("hidden");
     }
   }
-  
+
   guard();
 </script>

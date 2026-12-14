@@ -1,0 +1,27 @@
+---
+import Layout from "./Layout.astro";
+import ProtectedContent from "../components/ProtectedContent.astro";
+import DashboardHeader from "../components/DashboardHeader.astro";
+import ConfirmDialog from "../components/ConfirmDialog.astro";
+
+interface Props {
+  title: string;
+  allowedRoles?: string[];
+}
+
+const { title, allowedRoles = ["ADMIN", "EMPLOYEE"] } = Astro.props;
+---
+
+<Layout title={title}>
+  <ProtectedContent allowedRoles={allowedRoles}>
+    <!-- h-dvh fue remplazado por min-h-screen -->
+    <div class="flex min-h-screen flex-col bg-base">
+      <DashboardHeader />
+      <ConfirmDialog />
+      <!-- todo esto fue remplazado flex min-h-0 flex-1 flex-col overflow-y-auto por: -->
+      <main class="flex min-h-0 flex-1 flex-col">
+        <slot />
+      </main>
+    </div>
+  </ProtectedContent>
+</Layout>
