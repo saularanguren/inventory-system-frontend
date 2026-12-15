@@ -52,7 +52,7 @@ const head = "bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70"
       </thead>
       <tbody id="method-rows"></tbody>
       <tfoot>
-        <tr class="border-t-2 border-palette-3/20 bg-palette-1/5 font-semibold text-palette-3">
+        <tr class="border-t-2 border-palette-3/10 bg-palette-1/5 font-semibold text-palette-3">
           <td colspan="2" class="px-4 py-3">Total ingresos</td>
           <td colspan="2" id="method-total" class="whitespace-nowrap px-4 py-3 text-right"></td>
         </tr>
@@ -60,18 +60,28 @@ const head = "bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70"
     </table>
   </div>
 
-  <!-- Solo en 7 días y en el mes: con un solo día no aporta nada -->
+    <!-- Solo en 7 días y en el mes: con un solo día no aporta nada -->
   <div id="day-card" class={`hidden ${card}`}>
     <table class="w-full text-left text-sm">
-      <caption class="sr-only">Ventas por día</caption>
+      <caption class="sr-only">Ventas e ingresos por día</caption>
       <thead class={head}>
         <tr>
           <th class="px-4 py-3 font-medium">Día</th>
           <th class="px-4 py-3 text-right font-medium">Ventas</th>
-          <th class="px-4 py-3 text-right font-medium">Total en Bs</th>
+          <th class="px-4 py-3 text-right font-medium">Total USD</th>
+          <th class="px-4 py-3 text-right font-medium">Total EUR</th>
+          <th class="px-4 py-3 text-right font-medium">Total USDT</th>
+          <th class="px-4 py-3 text-right font-medium">Total Bs</th>
         </tr>
       </thead>
       <tbody id="day-rows"></tbody>
+      <tfoot>
+        <tr
+          id="day-total-row"
+          class="border-t-2 border-palette-3/10 bg-palette-1/5 font-semibold text-palette-3"
+        >
+        </tr>
+      </tfoot>
     </table>
   </div>
 </section>
@@ -105,13 +115,30 @@ const head = "bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70"
       </tr>`;
   }
 
+    // null = a alguna venta de ese período le falta la tasa de esa moneda
+  const amountCell = (value) => (value === null ? "—" : formatAmount(value));
+
   function dayRow(d) {
     return `
       <tr class="border-t border-palette-3/10">
-        <td class="px-4 py-3 text-palette-3">${formatDay(d.day)}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-palette-3">${formatDay(d.day)}</td>
         <td class="px-4 py-3 text-right text-palette-3/70">${formatInt(d.sales_count)}</td>
-        <td class="whitespace-nowrap px-4 py-3 text-right font-medium text-palette-3">${formatAmount(d.total_bs)} Bs</td>
+        <td class="whitespace-nowrap px-4 py-3 text-right text-palette-3/70">${amountCell(d.total_usd)}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-right text-palette-3/70">${amountCell(d.total_eur)}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-right text-palette-3/70">${amountCell(d.total_usdt)}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-right font-medium text-palette-3">${formatAmount(d.total_bs)}</td>
       </tr>`;
+  }
+
+  function totalCells(data) {
+    const right = "whitespace-nowrap px-4 py-3 text-right";
+    return `
+      <td class="px-4 py-3">Total</td>
+      <td class="${right}">${formatInt(data.sales_count)}</td>
+      <td class="${right}">${amountCell(data.total_usd)}</td>
+      <td class="${right}">${amountCell(data.total_eur)}</td>
+      <td class="${right}">${amountCell(data.total_usdt)}</td>
+      <td class="${right}">${formatAmount(data.total_bs)}</td>`;
   }
 
   function render(data) {
@@ -130,6 +157,7 @@ const head = "bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70"
 
     $("#day-card").classList.toggle("hidden", data.period === "today");
     $("#day-rows").innerHTML = data.by_day.map(dayRow).join("");
+    $("#day-total-row").innerHTML = totalCells(data);
   }
 
   async function load() {

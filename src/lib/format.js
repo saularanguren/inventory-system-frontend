@@ -1,3 +1,5 @@
+import New from "../pages/sales/new.astro";
+
 const amountFormat = new Intl.NumberFormat("es-VE", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -72,14 +74,23 @@ export function parseAmount(text) {
   return /^(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
 }
 
-const dayFormat = new Intl.DateTimeFormat("es-VE", {
-  weekday: "short",
-  day: "2-digit",
-  month: "2-digit",
-  timeZone: "America/Caracas",
-});
-
-// "2026-12-07" -> "lun 07/12". Se usa el mediodía para que ninguna zona horaria cambie el día.
 export function formatDay(isoDate) {
-  return dayFormat.format(new Date(`${isoDate}T12:00:00-04:00`));
+  // 1. Formateador configurado para Venezuela
+  const formatter = new Intl.DateTimeFormat("es-VE", {
+    weekday: "long",
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/Caracas",
+  });
+
+  // 2. Obtenemos las partes individuales (respeta la zona horaria sin importar dónde se ejecute el código)
+  const parts = formatter.formatToParts(new Date(`${isoDate}T12:00:00-04:00`));
+  
+  // 3. Extraemos cada valor por su tipo
+  const day = parts.find(p => p.type === "day").value;
+  const month = parts.find(p => p.type === "month").value;
+  const weekday = parts.find(p => p.type === "weekday").value;
+
+  // 4. Armamos el string en el orden exacto que necesitas: "07/12, lunes"
+  return `${day}/${month}, ${weekday}`;
 }
