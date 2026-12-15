@@ -71,3 +71,15 @@ export function parseAmount(text) {
   }
   return /^(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
 }
+
+const dayFormat = new Intl.DateTimeFormat("es-VE", {
+  weekday: "short",
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "America/Caracas",
+});
+
+// "2026-12-07" -> "lun 07/12". Se usa el mediodía para que ninguna zona horaria cambie el día.
+export function formatDay(isoDate) {
+  return dayFormat.format(new Date(`${isoDate}T12:00:00-04:00`));
+}

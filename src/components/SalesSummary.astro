@@ -1,0 +1,162 @@
+---
+import StatCard from "./StatCard.astro";
+import { TOGGLE } from "../lib/ui.js";
+
+const periods = [
+  { value: "today", label: "Hoy" },
+  { value: "week", label: "7 días" },
+  { value: "month", label: "Este mes" },
+];
+const card =
+  "overflow-x-auto rounded-2xl border border-palette-3/20 bg-white shadow-lg shadow-palette-1/10";
+const head = "bg-palette-1/10 text-xs uppercase tracking-wide text-palette-3/70";
+---
+
+<section id="sales-section" class="space-y-4">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold text-palette-3">Ventas</h2>
+      <p id="sales-range" class="text-xs text-palette-3/60"></p>
+    </div>
+    <div class="flex items-center gap-2" role="group" aria-label="Período">
+      {
+        periods.map((p) => (
+          <button
+            type="button"
+            data-period={p.value}
+            aria-pressed={p.value === "today" ? "true" : "false"}
+            class={TOGGLE}
+          >
+            {p.label}
+          </button>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    <StatCard label="Ventas registradas" stat="sales-count" />
+    <StatCard label="Ingresos" stat="sales-total" unit="Bs" hint="Total cobrado, con IVA incluido" />
+  </div>
+
+  <div class={card}>
+    <table class="w-full text-left text-sm">
+      <caption class="sr-only">Pagos recibidos por método de pago y moneda</caption>
+      <thead class={head}>
+        <tr>
+          <th class="px-4 py-3 font-medium">Método de pago</th>
+          <th class="px-4 py-3 text-right font-medium">Pagos</th>
+          <th class="px-4 py-3 text-right font-medium">Monto</th>
+          <th class="hidden px-4 py-3 text-right font-medium sm:table-cell">En Bs</th>
+        </tr>
+      </thead>
+      <tbody id="method-rows"></tbody>
+      <tfoot>
+        <tr class="border-t-2 border-palette-3/20 bg-palette-1/5 font-semibold text-palette-3">
+          <td colspan="2" class="px-4 py-3">Total ingresos</td>
+          <td colspan="2" id="method-total" class="whitespace-nowrap px-4 py-3 text-right"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <!-- Solo en 7 días y en el mes: con un solo día no aporta nada -->
+  <div id="day-card" class={`hidden ${card}`}>
+    <table class="w-full text-left text-sm">
+      <caption class="sr-only">Ventas por día</caption>
+      <thead class={head}>
+        <tr>
+          <th class="px-4 py-3 font-medium">Día</th>
+          <th class="px-4 py-3 text-right font-medium">Ventas</th>
+          <th class="px-4 py-3 text-right font-medium">Total en Bs</th>
+        </tr>
+      </thead>
+      <tbody id="day-rows"></tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+  import { apiFetch } from "../lib/api.js";
+  import { showToast } from "../lib/toast.js";
+  import { formatAmount, formatDay, formatInt } from "../lib/format.js";
+  import { CURRENCY_LABELS, METHOD_LABELS } from "../lib/labels.js";
+
+  const root = document.getElementById("sales-section");
+  const $ = (selector) => root.querySelector(selector);
+  const periodButtons = root.querySelectorAll("[data-period]");
+
+  let period = "today";
+  let requestId = 0;
+
+  function methodRow(m) {
+    const label = CURRENCY_LABELS[m.currency];
+    return `
+      <tr class="border-t border-palette-3/10">
+        <td class="px-4 py-3 text-palette-3">
+          <span class="font-medium">${METHOD_LABELS[m.method]}</span>
+          <span class="text-xs text-palette-3/60">· ${label}</span>
+        </td>
+        <td class="px-4 py-3 text-right text-palette-3/70">${formatInt(m.payments_count)}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-right font-medium text-palette-3">${formatAmount(m.amount)} ${label}</td>
+        <td class="hidden whitespace-nowrap px-4 py-3 text-right text-palette-3/70 sm:table-cell">${
+          m.currency === "BS" ? "—" : `${formatAmount(m.amount_bs)} Bs`
+        }</td>
+      </tr>`;
+  }
+
+  function dayRow(d) {
+    return `
+      <tr class="border-t border-palette-3/10">
+        <td class="px-4 py-3 text-palette-3">${formatDay(d.day)}</td>
+        <td class="px-4 py-3 text-right text-palette-3/70">${formatInt(d.sales_count)}</td>
+        <td class="whitespace-nowrap px-4 py-3 text-right font-medium text-palette-3">${formatAmount(d.total_bs)} Bs</td>
+      </tr>`;
+  }
+
+  function render(data) {
+    $('[data-stat="sales-count"]').textContent = formatInt(data.sales_count);
+    $('[data-stat="sales-total"]').textContent = formatAmount(data.total_bs);
+
+    $("#sales-range").textContent =
+      data.period === "today"
+        ? `Hoy · ${formatDay(data.date_from)}`
+        : `Del ${formatDay(data.date_from)} al ${formatDay(data.date_to)}`;
+
+    $("#method-rows").innerHTML = data.by_method.length
+      ? data.by_method.map(methodRow).join("")
+      : `<tr><td colspan="4" class="px-4 py-8 text-center text-sm text-palette-3/60">Aún no hay pagos en este período.</td></tr>`;
+    $("#method-total").textContent = `${formatAmount(data.total_bs)} Bs`;
+
+    $("#day-card").classList.toggle("hidden", data.period === "today");
+    $("#day-rows").innerHTML = data.by_day.map(dayRow).join("");
+  }
+
+  async function load() {
+    const request = ++requestId;
+    try {
+      const data = await apiFetch(`/dashboard/sales?period=${period}`);
+      if (request !== requestId) return; // llegó una respuesta más nueva
+      render(data);
+    } catch (error) {
+      showToast(error.message, "error", 3500);
+    }
+  }
+
+  periodButtons.forEach((button) =>
+    button.addEventListener("click", () => {
+      period = button.dataset.period;
+      periodButtons.forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === button)),
+      );
+      load();
+    }),
+  );
+
+  // Para el cuadre de caja: se refresca solo cada minuto mientras la pestaña está a la vista
+  setInterval(() => {
+    if (!document.hidden) load();
+  }, 60_000);
+
+  load();
+</script>

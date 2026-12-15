@@ -26,3 +26,7 @@ export const BTN_PRIMARY =
 
 export const BTN_DANGER_OUTLINE =
   "hover:cursor-pointer h-11 rounded-lg border border-[#b84a5a]/50 bg-white px-5 text-sm font-medium text-[#b84a5a] transition-colors hover:bg-[#b84a5a]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b84a5a]/40";
+
+// Botón de selección (tipo "interruptor"): resaltado cuando aria-pressed es true
+export const TOGGLE =
+  "rounded-md border border-palette-3/30 px-3 py-1 text-xs font-medium text-palette-3/70 transition-colors hover:bg-palette-3/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-palette-1/40 aria-pressed:border-palette-1 aria-pressed:bg-palette-1/15 aria-pressed:text-palette-3 disabled:cursor-not-allowed disabled:opacity-40";

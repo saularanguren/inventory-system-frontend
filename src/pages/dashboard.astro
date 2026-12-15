@@ -1,6 +1,7 @@
 ---
 import AppShell from "../layouts/AppShell.astro";
 import InventorySummary from "../components/InventorySummary.astro";
+import SalesSummary from "../components/SalesSummary.astro";
 ---
 
 <AppShell title="Dashboard">
@@ -12,6 +13,10 @@ import InventorySummary from "../components/InventorySummary.astro";
       <p class="mt-1 text-sm text-palette-2">Este es el resumen de tu inventario.</p>
     </div>
 
-    <InventorySummary />
+    <InventorySummary>
+      <Fragment slot="between">
+        <SalesSummary />
+      </Fragment>
+    </InventorySummary>
   </div>
 </AppShell>
